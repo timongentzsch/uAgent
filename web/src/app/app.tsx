@@ -34,6 +34,7 @@ import {
   Deferred,
   Spinner,
   copyText,
+  warmDeferred,
 } from "../shared/ui.tsx";
 import { ImageViewer, type ViewedImage } from "../shared/attachments.tsx";
 import { ResizeHandle } from "../shared/side-pane.tsx";
@@ -98,16 +99,37 @@ import {
 import { useLinkedFile } from "./use-linked-file.ts";
 import type { FindRequest } from "../features/chat/find-bar.tsx";
 import { useMessageActions } from "./use-message-actions.ts";
-import Library from "../features/library/library.tsx";
-import Scheduled from "../features/scheduled/scheduled.tsx";
-import FolderOverview from "../features/overview/overview.tsx";
 import Pairing from "../features/pairing/pairing.tsx";
-import Files from "../features/files/files.tsx";
+// The panes below load when opened; their stylesheets are the app's own,
+// drawn on beyond them, and load with it.
+import "../features/library/management.css";
+import "../features/overview/overview.css";
+import "../features/files/files.css";
+import "../features/search/spotlight.css";
 import { START, cite, type Flow } from "../features/files/flow.ts";
 import { useSelection } from "../shared/selection.ts";
 import { presenterDeck } from "../features/files/present.ts";
-import Spotlight, { ShortcutList } from "../features/search/spotlight.tsx";
 
+const filesPane = () => import("../features/files/files.tsx");
+const libraryPage = () => import("../features/library/library.tsx");
+const scheduledPage = () => import("../features/scheduled/scheduled.tsx");
+const folderPage = () => import("../features/overview/overview.tsx");
+const searchPanel = () => import("../features/search/spotlight.tsx");
+const shortcutList = () =>
+  import("../features/search/spotlight.tsx").then((module) => ({
+    default: module.ShortcutList,
+  }));
+// Loaded once the app has drawn, not before it.
+setTimeout(() =>
+  warmDeferred(
+    filesPane,
+    libraryPage,
+    scheduledPage,
+    folderPage,
+    searchPanel,
+    shortcutList,
+  ),
+);
 const terminalPanel = () => import("../features/terminal/terminal.tsx");
 const presenterView = () => import("../features/files/presenter.tsx");
 const folderTerminal = () =>
@@ -759,8 +781,10 @@ function App({ host, bindResult, reading }: HostAppProps) {
   const toChat = drafting ? addToChat : undefined;
   const quote = drafting ? addQuote : undefined;
   const files = session && (
-    <Files
+    <Deferred
       key={fileScope}
+      load={filesPane}
+      fallback={<Spinner label="Opening files…" />}
       session={session}
       close={filesSheet ? undefined : () => setFilesOpen(false)}
       expanded={filesOpen === "expanded" && !filesSheet}
@@ -1066,8 +1090,10 @@ function App({ host, bindResult, reading }: HostAppProps) {
                       </Modal>
                     )}
                     {page === "library" && (
-                      <Library
+                      <Deferred
                         key={libraryKind}
+                        load={libraryPage}
+                        fallback={<Spinner label="Opening the library…" />}
                         initialKind={libraryKind}
                         online={online}
                         version={managementVersion}
@@ -1076,8 +1102,10 @@ function App({ host, bindResult, reading }: HostAppProps) {
                       />
                     )}
                     {page === "folder" && (
-                      <FolderOverview
+                      <Deferred
                         key={`${hosts.active}:${place}`}
+                        load={folderPage}
+                        fallback={<Spinner label="Opening the folder…" />}
                         folder={place}
                         space={catalogue.spaces?.find(
                           (item) => item.path === place,
@@ -1105,7 +1133,9 @@ function App({ host, bindResult, reading }: HostAppProps) {
                       />
                     )}
                     {page === "scheduled" && (
-                      <Scheduled
+                      <Deferred
+                        load={scheduledPage}
+                        fallback={<Spinner label="Opening scheduled tasks…" />}
                         projects={projects}
                         cwd={session?.cwd || projects[0] || ""}
                         online={online}
@@ -1187,7 +1217,9 @@ function App({ host, bindResult, reading }: HostAppProps) {
                 close={() => setOverlay(null)}
               >
                 {overlay === "search" ? (
-                  <Spotlight
+                  <Deferred
+                    load={searchPanel}
+                    fallback={<Spinner label="Opening search…" />}
                     sessions={hosts.sources.flatMap(
                       (source) => source.state.listed,
                     )}
@@ -1209,7 +1241,10 @@ function App({ host, bindResult, reading }: HostAppProps) {
                     actions={{ ...shortcutActions, search: undefined }}
                   />
                 ) : (
-                  <ShortcutList />
+                  <Deferred
+                    load={shortcutList}
+                    fallback={<Spinner label="Opening shortcuts…" />}
+                  />
                 )}
               </Modal>
             )}

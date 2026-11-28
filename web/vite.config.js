@@ -180,6 +180,11 @@ export default defineConfig({
       input: {
         index: fileURLToPath(new URL("index.html", import.meta.url)),
       },
+      // What the page loads first is one script and one stylesheet, not a
+      // chunk for each module the lazy panes share with it.
+      output: {
+        codeSplitting: { groups: [{ name: "index", tags: ["$initial"] }] },
+      },
     },
   },
 });

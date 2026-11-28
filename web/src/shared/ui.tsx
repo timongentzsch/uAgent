@@ -823,6 +823,14 @@ async function preloadDeferred<P extends object>(
   return module.default;
 }
 
+// Loaded ahead of their use: once loaded, a Deferred draws at once, its
+// focus and layout in its first frame.
+export function warmDeferred(
+  ...loads: (() => Promise<{ default: ComponentType<never> }>)[]
+) {
+  for (const load of loads) preloadDeferred(load).catch(() => {});
+}
+
 // The caller owns the surface and its placeholder.
 export function Deferred<P extends object>({
   load,
@@ -845,22 +853,16 @@ export function Deferred<P extends object>({
     [load],
     () => modules.get(load) as ComponentType<P> | undefined,
   );
-  return Component ? (
-    <Component {...(props as P)} />
-  ) : error ? (
-    // The content of a headerless dialog: a failed load still shows the
-    // dialog's title and Close.
-    ownsDialog && dialog ? (
-      <>
-        <DialogHeader title={dialog.title} />
-        <div class="dialog-body">
-          <LoadError error={error} retry={retry} />
-        </div>
-      </>
-    ) : (
-      <LoadError error={error} retry={retry} />
-    )
+  if (Component) return <Component {...(props as P)} />;
+  const shown = error ? <LoadError error={error} retry={retry} /> : fallback;
+  // The content of a headerless dialog: loading or failed, it still shows
+  // the dialog's title and Close.
+  return ownsDialog && dialog ? (
+    <>
+      <DialogHeader title={dialog.title} />
+      <div class="dialog-body">{shown}</div>
+    </>
   ) : (
-    fallback
+    shown
   );
 }

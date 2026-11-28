@@ -33,7 +33,10 @@ function visit(key) {
   ])
     visit(dependency);
 }
-visit("index.html");
+// The page's own scripts' chunks: the html entry has none of its own when
+// its code is all in the shell chunk.
+for (const [key, chunk] of Object.entries(manifest))
+  if (entry.has(chunk.file)) visit(key);
 const sizes = {
   diagrams: { raw: 0, gzip: 0 },
   app: { raw: 0, gzip: 0 },

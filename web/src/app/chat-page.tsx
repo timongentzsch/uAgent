@@ -84,24 +84,26 @@ export const isBrowsing = (snapshot?: Snapshot) =>
 // A quiet row for each side chat summing itself up for the conversation,
 // until its summary has arrived here.
 function useSumming(sides: Session[], nodes: Node[]) {
-  // The transcript's times are to the second; what it holds may start
-  // after the summary came.
-  const held = Date.parse(nodes.find((node) => node.time)?.time || "");
-  const arrived = (item: Session) => {
-    const since = Math.floor((item.side?.merged?.at ?? 0) / 1000) * 1000;
-    return (
-      held > since ||
-      nodes.some(
-        (node) =>
-          node.agent?.session === item.id &&
-          node.agent.outcome === "merged" &&
-          Date.parse(node.time || "") >= since,
-      )
+  const shown = useMemo(() => {
+    // The transcript's times are to the second; what it holds may start
+    // after the summary came.
+    const held = Date.parse(nodes.find((node) => node.time)?.time || "");
+    const arrived = (item: Session) => {
+      const since = Math.floor((item.side?.merged?.at ?? 0) / 1000) * 1000;
+      return (
+        held > since ||
+        nodes.some(
+          (node) =>
+            node.agent?.session === item.id &&
+            node.agent.outcome === "merged" &&
+            Date.parse(node.time || "") >= since,
+        )
+      );
+    };
+    return sides.filter(
+      (item) => item.merging || (item.side?.merged && !arrived(item)),
     );
-  };
-  const shown = sides.filter(
-    (item) => item.merging || (item.side?.merged && !arrived(item)),
-  );
+  }, [sides, nodes]);
   const key = shown.map((item) => `${item.id}\n${item.title}`).join("\n");
   // biome-ignore lint/correctness/useExhaustiveDependencies: the same rows while the same side chats sum up
   return useMemo(

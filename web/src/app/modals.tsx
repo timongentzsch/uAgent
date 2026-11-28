@@ -27,10 +27,12 @@ import {
   Button,
   Input,
   Notice,
+  Spinner,
+  warmDeferred,
 } from "../shared/ui.tsx";
 import { ImageViewerDialog, type ViewedImage } from "../shared/attachments.tsx";
 import { BrowserLoading } from "../features/browser/frame.tsx";
-import Settings from "../features/settings/settings.tsx";
+import type Settings from "../features/settings/settings.tsx";
 import Statistics from "../features/chat/statistics.tsx";
 import ConversationActions from "../features/chat/conversation-actions.tsx";
 import DeleteConversations from "../features/chat/delete-many.tsx";
@@ -45,8 +47,13 @@ import { isSideChat, sessionById } from "../state/attention.ts";
 import type { Places } from "./use-places.tsx";
 import type { DetailControl } from "./menus.tsx";
 import { settingsPanels } from "./settings-panels.tsx";
+// Settings loads when opened; its stylesheets are drawn on beyond it.
+import "../features/settings/settings.css";
+import "../features/settings/configuration.css";
 
 const browserDialog = () => import("../features/browser/browser.tsx");
+const settingsSheet = () => import("../features/settings/settings.tsx");
+setTimeout(() => warmDeferred(settingsSheet));
 
 type Preferences = { detail: DetailControl } & Pick<
   ComponentProps<typeof Settings>,
@@ -441,7 +448,10 @@ export default function Modals({
           close={close}
           backAddress={modal.linked ? withoutSettingsAddress() : undefined}
         >
-          <Settings
+          <Deferred
+            load={settingsSheet}
+            fallback={<Spinner label="Opening settings…" />}
+            ownsDialog
             address={modal.address}
             version={managementVersion}
             {...preferences}

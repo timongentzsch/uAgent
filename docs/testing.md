@@ -266,57 +266,19 @@ python3 benchmarks/session_metrics.py --cohort ID --json /tmp/sessions.json
 and by hand. `release.yml` also calls it for a tag whose commit has no
 passing `master` run with live artifacts.
 
-On a pull request, `.github/changes.py` selects jobs by the paths changed:
-
-| Changed paths | Jobs |
-| --- | --- |
-| only `docs/` (not `docs/interfaces/`), `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `LICENSE` | `lint` |
-| those and `web/` | `lint`, `web`, `web-browser` |
-| anything else, `docs/interfaces/` included | native and web jobs, with the additional filters below |
-
-For native changes, `clang-tidy` reads the changed `.cc` files under `src/`,
-`tests/` and `benchmarks/` in one job. A changed header, `.clang-tidy`,
-`CMakeLists.txt`, `CMakePresets.json`, `.dockerignore` or `.github/`
-selects all units across three runners. A push to `master`
-reads the same way from the commit it followed (the pull request already
-read it); weekly and manual runs read all units. `coverage` runs weekly and
-by hand only. The selection source is
-[changes.py](../.github/changes.py); [ci.yml](../.github/workflows/ci.yml) defines
-the jobs and their conditions.
+On a pull request, [changes.py](../.github/changes.py) selects the jobs and
+legs by the paths changed: documentation alone runs `lint`, the web client
+adds the web jobs, and anything else adds the native jobs, with the slowest
+legs (ThreadSanitizer, the remote bundle, Linux ARM64, the container image)
+only where their paths call for them. A push to `master` runs every build and
+the remote bundle, which a release promotes; scheduled and manual runs run
+everything, `coverage` included. [ci.yml](../.github/workflows/ci.yml)
+defines what each job runs.
 
 The build jobs reuse compiled objects through ccache
-(`.github/actions/native-setup`), restored in every run and saved, on
-`master` and in a pull request, once per state of the headers and build
-files, so the repository's 10 GB hold one snapshot per build kind rather
-than one per commit. A newer push to a pull request cancels
-the older run; runs on `master` are never cancelled, so each merge is tested
-as it landed.
-
-A pull request skips the slowest legs unless its paths call for them.
-A push to `master` runs every build and the remote bundle, which a release
-promotes, but not ThreadSanitizer; scheduled and manual runs run them all:
-
-| Leg | Runs on a pull request that touches (`.github/changes.py`) |
-| --- | --- |
-| ThreadSanitizer (`heavy`) | `src/web/`, `src/browser/`, `include/web/`, `include/browser/`, `.github/`, `cmake/`, `deploy/`, `CMakeLists.txt`, `CMakePresets.json`, `.dockerignore` |
-| remote bundle (`bundle`) | `.github/`, `cmake/`, `deploy/`, `CMakeLists.txt`, `CMakePresets.json`, `.dockerignore`, `install.sh` |
-| Linux ARM64 build | either list |
-| container image (`image`) | `deploy/`, `.github/workflows/`, `.dockerignore` |
-
-| Job | Runs |
-| --- | --- |
-| `web-dist` | Type-checks and builds the production bundle once, and reports sizes. Native builds and browser shards consume that artifact. Changes confined to ordinary documentation skip it. |
-| `build-and-test` | `release` builds for Linux x86_64 and macOS ARM64, and Linux ARM64 where selected; `ctest`; packaging through `install.sh` with `UAGENT_LOCAL_ONLY=1`, `tests/package_contents.py`, and the target's remote payload |
-| `remote-bundle` | Where selected: assembles the three payloads into one verified bundle (`.github/remote_bundle.py`), adds it to each release archive and checks the archives; uploads `release-complete` |
-| `sanitizers` | `sanitize` preset, `ctest` in two legs: `integration_web` and `integration_providers` (with `behavior_eval`, `reference_docs`), and the rest |
-| `thread-sanitizer` | Where selected: `tsan` preset: `core`, `integration_runtime`, `integration_tools`, `integration_web` |
-| `coverage` | Weekly and by hand: `core` and every integration group with a branch report; fails under 67% line coverage |
-| `lint` | `.github/lint.sh`: clang-format, cpplint, Ruff, the source contracts and the docs check |
-| `clang-tidy` | clang-tidy, changed units on one runner or all units across three |
-| `web` | Builds the native release host that the browser shards drive |
-| `web-browser` | Playwright in Chromium and WebKit against that host, each browser split across two runners. The first Chromium shard also checks client formatting, lint and unit tests. |
-| `image` | Where selected: builds the container image for x86_64 from the tested Linux archive, starts it under `deploy/seccomp-chrome.json`, runs `deploy/check-network.sh` against a second listening container, and waits for the fetched Chrome |
-| `CI result` | fails if any required job failed or was cancelled |
+(`.github/actions/native-setup`), saved once per state of the headers and
+build files. A newer push to a pull request cancels the older run; runs on
+`master` are never cancelled, so each merge is tested as it landed.
 
 The `master requires CI` ruleset requires `CI result`, so a red run blocks a
 merge. When a pull request stacked on another's branch is pushed together

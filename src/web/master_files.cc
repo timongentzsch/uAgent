@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <optional>
@@ -418,6 +419,26 @@ void Master::Preview(const Request& request, Response& response) {
       response.headers.erase(name);
       response.set_header(name, value);
     }
+    // The build writes a `.gz` beside each one; a range is of the plain file.
+    // It is sent only where it inflates to this file's size (gzip's last four
+    // bytes): one left by another build is not. A copy keeps no file times.
+    std::string packed;
+    uint32_t inflated = 0;
+    if (!request.has_header("Range") &&
+        AcceptsGzip(request.get_header_value("Accept-Encoding")) &&
+        ReadRegularFile(file.string() + ".gz", kTransferBytes, packed, error) &&
+        packed.size() >= 4) {
+      for (size_t at = 0; at < 4; ++at) {
+        inflated |=
+            uint32_t{static_cast<unsigned char>(packed[packed.size() - 4 + at])}
+            << (8 * at);
+      }
+    }
+    if (!packed.empty() && inflated == static_cast<uint32_t>(bytes.size())) {
+      bytes = std::move(packed);
+      response.set_header("Content-Encoding", "gzip");
+    }
+    response.set_header("Vary", "Accept-Encoding");
     response.set_content(std::move(bytes), mime);
     return;
   }

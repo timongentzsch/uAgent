@@ -48,6 +48,43 @@ const with_ = (source, changes) =>
     return text.replace(from, to);
   }, source);
 
+test("the engine's worker is kept from one change to the next, and made again after one it cannot calculate", async ({
+  page: app,
+  session,
+  host,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "a worker's requests are routed");
+  // Each worker loads the engine's code once; one panics on "PANIC".
+  let loads = 0;
+  await app.context().route("**/~sheet/calculate.js", async (route) => {
+    loads++;
+    const code = await (await route.fetch()).text();
+    await route.fulfill({
+      contentType: "text/javascript",
+      body: `${code.replace("export async function answer(", "async function calculated(")}
+export const answer = (request) =>
+  JSON.stringify(request.tabs ?? "").includes("PANIC")
+    ? Promise.reject(new WebAssembly.RuntimeError("unreachable"))
+    : calculated(request);`,
+    });
+  });
+  const { files, cell } = await openSheet(app, session, host.project, PLAN);
+  await enter(cell("Tasks", "D2"), "2000");
+  await expect(cell("Tasks", "E2")).toHaveText("4,000.00");
+  const kept = loads;
+  await enter(cell("Tasks", "D3"), "10");
+  await expect(cell("Tasks", "E3")).toHaveText("20.00");
+  expect(loads).toBe(kept);
+  await enter(cell("Tasks", "A2"), "PANIC");
+  await expect(
+    files.locator(".page-tools .notice, .open-page > .page-notice .notice"),
+  ).toContainText("the engine cannot calculate");
+  await enter(cell("Tasks", "D4"), "5");
+  await expect(cell("Tasks", "E4")).toHaveText("10.00");
+  expect(loads).toBe(kept + 1);
+});
+
 test("what is typed into a cell or the formula bar is saved to the file, and undo and redo take it back and forth", async ({
   page: app,
   session,

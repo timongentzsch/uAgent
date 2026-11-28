@@ -262,10 +262,12 @@ function arrows(layer) {
     length(points);
   const best = (from, to, sides, along = [0.5, 0.5]) => {
     let found;
+    // Each end's port on a side, found once for every pair it is in.
+    const ends = [[], []];
     for (const [s, t] of sides)
       for (const points of ways(
-        port(from, SIDES[s], along[0]),
-        port(to, SIDES[t], along[1]),
+        (ends[0][s] ??= port(from, SIDES[s], along[0])),
+        (ends[1][t] ??= port(to, SIDES[t], along[1])),
       )) {
         const costs = cost(points, from, to, s, t);
         if (!found || costs < found.costs) found = { points, costs, s, t };

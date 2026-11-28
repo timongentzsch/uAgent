@@ -83,35 +83,6 @@ std::string PairingText(const std::string& origin, const std::string& code) {
          "\nOr open: " + origin + "/#pair=" + code + "\n";
 }
 
-// Whether the client takes gzip: an explicit gzip entry decides, else `*`;
-// a q of 0 refuses. Codings match case-insensitively and whole.
-bool AcceptsGzip(const std::string& header) {
-  int gzip = -1, any = -1;
-  size_t at = 0;
-  while (at <= header.size()) {
-    size_t end = std::min(header.find(',', at), header.size());
-    std::string entry = header.substr(at, end - at);
-    at = end + 1;
-    size_t semi = entry.find(';');
-    std::string coding = entry.substr(0, semi);
-    std::string params =
-        semi == std::string::npos ? "" : entry.substr(semi + 1);
-    coding = AsciiLower(Trim(coding));
-    params = Trim(params);
-    int accepted = 1;
-    if (params.size() > 2 && (params[0] == 'q' || params[0] == 'Q') &&
-        params[1] == '=') {
-      accepted = strtod(params.c_str() + 2, nullptr) > 0 ? 1 : 0;
-    }
-    if (coding == "gzip" || coding == "x-gzip") {
-      gzip = accepted;
-    } else if (coding == "*") {
-      any = accepted;
-    }
-  }
-  return (gzip >= 0 ? gzip : any) == 1;
-}
-
 // The asset's plain bytes, exactly plain_size of them; false on any fault.
 bool Gunzip(const Asset& asset, std::string& plain) {
   if (asset.size > UINT_MAX || asset.plain_size > UINT_MAX) {
@@ -163,6 +134,35 @@ std::string InstanceId(const httplib::Request& request) {
 }  // namespace
 
 namespace master {
+
+// Whether the client takes gzip: an explicit gzip entry decides, else `*`;
+// a q of 0 refuses. Codings match case-insensitively and whole.
+bool AcceptsGzip(const std::string& header) {
+  int gzip = -1, any = -1;
+  size_t at = 0;
+  while (at <= header.size()) {
+    size_t end = std::min(header.find(',', at), header.size());
+    std::string entry = header.substr(at, end - at);
+    at = end + 1;
+    size_t semi = entry.find(';');
+    std::string coding = entry.substr(0, semi);
+    std::string params =
+        semi == std::string::npos ? "" : entry.substr(semi + 1);
+    coding = AsciiLower(Trim(coding));
+    params = Trim(params);
+    int accepted = 1;
+    if (params.size() > 2 && (params[0] == 'q' || params[0] == 'Q') &&
+        params[1] == '=') {
+      accepted = strtod(params.c_str() + 2, nullptr) > 0 ? 1 : 0;
+    }
+    if (coding == "gzip" || coding == "x-gzip") {
+      gzip = accepted;
+    } else if (coding == "*") {
+      any = accepted;
+    }
+  }
+  return (gzip >= 0 ? gzip : any) == 1;
+}
 
 std::atomic<int> shutdown_fd{-1};
 static_assert(std::atomic<int>::is_always_lock_free);
@@ -329,15 +329,16 @@ bool Master::Initialize(std::string& error) {
     }
     return httplib::Server::HandlerResponse::Unhandled;
   });
-  // JSON replies go out gzipped to a client that takes it. Assets carry
-  // their own encoding, the event stream is not JSON, and a range selects
-  // bytes of the plain body: none of them qualify.
+  // JSON replies and preview pages go out gzipped to a client that takes
+  // it. Assets carry their own encoding, the event stream is neither, and a
+  // range selects bytes of the plain body: none of them qualify.
   server_.set_post_routing_handler([](const Request& request,
                                       Response& response) {
+    const std::string type = response.get_header_value("Content-Type");
     if (response.body.size() < kGzipMinBytes || request.has_header("Range") ||
         response.has_header("Content-Encoding") ||
-        !response.get_header_value("Content-Type")
-             .starts_with("application/json") ||
+        !(type.starts_with("application/json") ||
+          type.starts_with("text/html")) ||
         !AcceptsGzip(request.get_header_value("Accept-Encoding"))) {
       return;
     }

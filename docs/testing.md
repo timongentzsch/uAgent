@@ -13,26 +13,26 @@ checks see the current bundle. Run these steps sequentially:
 
 ```sh
 (cd web && npm ci && npm run build)
-cmake --preset debug
-cmake --build --preset debug --parallel
+cmake --preset dev
+cmake --build --preset dev --parallel
 ```
 
-`.github/dev.sh` is the quick loop: it builds the `dev` preset (the debug
-build with Ninja, in `build/dev`) and runs the narrowest test.
+`.github/dev.sh` is the quick loop: it builds the same `dev` preset (the
+debug build with Ninja, in `build/dev`) and runs the narrowest test.
 
 | To check | Run | About |
 | --- | --- | --- |
 | unit tests by name, rebuilt first | `.github/dev.sh unit Approval` | seconds |
 | integration tests by name, rebuilt first | `.github/dev.sh int review` | seconds |
 | browser specs in Chromium, bundle rebuilt first | `.github/dev.sh web tests/turn-controls.spec.js` | the build + the specs |
-| one unit test area | `build/debug/uagent_tests -k Activity` | seconds |
-| one unit test | `build/debug/uagent_tests --test TestActivitySessions` | seconds |
-| one integration test | `python3 tests/integration.py build/debug/uagent --test test_plain_turn` | seconds |
-| integration tests by name | `python3 tests/integration.py build/debug/uagent -k compaction` | seconds |
+| one unit test area | `build/dev/uagent_tests -k Activity` | seconds |
+| one unit test | `build/dev/uagent_tests --test TestActivitySessions` | seconds |
+| one integration test | `python3 tests/integration.py build/dev/uagent --test test_plain_turn` | seconds |
+| integration tests by name | `python3 tests/integration.py build/dev/uagent -k compaction` | seconds |
 | a web edit | `npm test` and `npm run typecheck` in `web/` | seconds |
 | one web spec in a browser | `npm run build`, then `npm run test:spec -- tests/phone-layout.spec.js` in `web/` | build + the spec |
 | a docs edit | `python3 tests/docs_test.py` | seconds |
-| the native and integration suites | `ctest --preset debug` | minutes |
+| the native and integration suites | `ctest --preset dev` | minutes |
 | web work before a push | `npm run test:browser` in `web/` (both browsers) | minutes |
 | what only CI's compilers and linters report | `.github/ci-local.sh` | minutes; incremental after the first run |
 
@@ -51,8 +51,8 @@ runs beyond them.
 ## Hermetic suite
 
 ```sh
-ctest --preset debug                      # everything, six tests at a time
-ctest --preset debug -R '^core$'          # one CTest by name
+ctest --preset dev                      # everything, six tests at a time
+ctest --preset dev -R '^core$'          # one CTest by name
 ```
 
 The source contracts (`tests/ci_changes_test.py`, `tests/boundary_test.py`,
@@ -61,13 +61,13 @@ The source contracts (`tests/ci_changes_test.py`, `tests/boundary_test.py`,
 `egress_test.py` fails when the source names an outside host that
 [SECURITY.md](../SECURITY.md#what-leaves-the-machine) does not list.
 
-Test presets exist for `debug`, `release`, `sanitize`, `tsan` and `coverage`.
+Test presets exist for `dev`, `sanitize`, `tsan` and `coverage`.
 
 | CTest name | Covers |
 | --- | --- |
 | `core` | C++ unit tests (`tests/unit/`, binary `uagent_tests`) |
-| `integration_runtime`, `_tools`, `_ui`, `_providers`, `_mcp`, `_agents`, `_sandbox` | end-to-end cases against the real binary with a scripted HTTP provider and a PTY (`tests/integration_<group>.py` or `tests/integration_<group>/`); `runtime` runs in three processes |
-| `integration_web`, `integration_management` | native web host |
+| `integration_runtime`, `_tools`, `_ui`, `_providers`, `_mcp`, `_agents`, `_sandbox` | end-to-end cases against the real binary with a scripted HTTP provider and a PTY (`tests/integration_<group>.py` or `tests/integration_<group>/`); `runtime` and `agents` each run in three processes |
+| `integration_web`, `integration_management` | native web host; `web` runs in three processes |
 | `behavior_eval` | scenario scores against the committed baseline |
 | `reference_docs` | the generated pages in `docs/interfaces/` against the binary's registries |
 | `benchmarks` | native micro-benchmarks; only with `UAGENT_BUILD_BENCHMARKS=ON` |
@@ -78,7 +78,7 @@ flag, command and tool registries and `include/core/limits.h` give. After
 changing one, regenerate the pages and commit them:
 
 ```sh
-python3 tests/reference_docs.py build/debug/uagent --write
+python3 tests/reference_docs.py build/dev/uagent --write
 ```
 
 `tests/docs_test.py` needs no build. Over `docs/`, the root and folder
@@ -100,10 +100,10 @@ integration runner also takes `--group` and `-j`, and accepts `--test` and
 `-k` more than once:
 
 ```sh
-build/debug/uagent_tests --list
-python3 tests/integration.py build/debug/uagent --group runtime --list
-python3 tests/integration.py build/debug/uagent --group tools -j 8
-python3 tests/integration.py build/debug/uagent -j 8      # every group
+build/dev/uagent_tests --list
+python3 tests/integration.py build/dev/uagent --group runtime --list
+python3 tests/integration.py build/dev/uagent --group tools -j 8
+python3 tests/integration.py build/dev/uagent -j 8      # every group
 ```
 
 The groups are `runtime`, `tools`, `ui`, `providers`, `mcp`, `agents`,
@@ -164,7 +164,7 @@ npm run test:spec -- tests/phone-layout.spec.js   # one spec: Chromium, no retry
 Which binary and bundle a browser test drives:
 
 - `web/tests/fixtures.js` starts `tests/web_host.py` with
-  `UAGENT_TEST_BINARY` (CI sets it), or by default `../build/debug/uagent`.
+  `UAGENT_TEST_BINARY` (CI sets it), or by default `../build/dev/uagent`.
 - Locally the host serves `web/dist` from disk, so a web edit needs
   `npm run build` but no rebuild of the binary. In CI it serves the bundle
   embedded in the binary, as a release does, and the sheet engine the build
@@ -231,9 +231,9 @@ size, folder immutability). Results are compared with
 timing and trace aggregation.
 
 ```sh
-python3 benchmarks/eval.py build/debug/uagent --check
-python3 benchmarks/eval.py build/debug/uagent --scenario parallel_batch
-python3 benchmarks/eval.py build/debug/uagent --update   # review the diff
+python3 benchmarks/eval.py build/dev/uagent --check
+python3 benchmarks/eval.py build/dev/uagent --scenario parallel_batch
+python3 benchmarks/eval.py build/dev/uagent --update   # review the diff
 python3 benchmarks/eval.py --self-test
 ```
 

@@ -14,6 +14,7 @@ list(FILTER _runtime_inputs EXCLUDE REGEX "(^|/)([.]|__pycache__)|[.]pyc$")
 list(APPEND _runtime_inputs "CMakeLists.txt"
      "cmake/embed_web.cmake"
      "cmake/build_identity.cc.in"
+     "cmake/build_identity.cmake"
      "cmake/review_questions.cc.in"
      "cmake/provider_data.cc.in"
      "web/public/design-helper.js"
@@ -21,7 +22,10 @@ list(APPEND _runtime_inputs "CMakeLists.txt"
      "docs/architecture/overview.md"
      "web/src/shared/styles/tokens.css")
 list(SORT _runtime_inputs)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_runtime_inputs})
+# Read into the build by configure_file below.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+             src/app/review_questions.json src/app/report_questions.json
+             src/providers/presets.json)
 # Two single-header libraries, pinned. An offline build names unpacked
 # copies with FETCHCONTENT_SOURCE_DIR_JSON and FETCHCONTENT_SOURCE_DIR_HTTPLIB.
 set(_json_sha256
@@ -43,13 +47,20 @@ FetchContent_Declare(
   URL_HASH SHA256=${_httplib_sha256}
   SOURCE_SUBDIR none)
 FetchContent_MakeAvailable(json httplib)
-set(_runtime_hashes "${PROJECT_VERSION}json:${_json_sha256}httplib:${_httplib_sha256}")
-foreach(_input IN LISTS _runtime_inputs)
-  file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${_input}" _hash)
-  string(APPEND _runtime_hashes "${_input}:${_hash}\n")
-endforeach()
-string(SHA256 UAGENT_BUILD_ID "${_runtime_hashes}")
-configure_file(cmake/build_identity.cc.in build_identity.cc @ONLY)
+# The inputs are hashed at build time: an edit rebuilds the id, not the
+# configure, which reruns only when the glob finds a file added or gone.
+list(JOIN _runtime_inputs "\n" _runtime_list)
+file(CONFIGURE OUTPUT build_inputs.txt
+     CONTENT "${PROJECT_VERSION}json:${_json_sha256}httplib:${_httplib_sha256}\n${_runtime_list}\n")
+add_custom_command(
+  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/build_identity.cc"
+  COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+          "-DINPUTS=${CMAKE_CURRENT_BINARY_DIR}/build_inputs.txt"
+          "-DTEMPLATE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_identity.cc.in"
+          "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/build_identity.cc"
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_identity.cmake"
+  DEPENDS ${_runtime_inputs} "${CMAKE_CURRENT_BINARY_DIR}/build_inputs.txt"
+  VERBATIM)
 # The reviewer's questions are data.
 file(READ src/app/review_questions.json UAGENT_REVIEW_QUESTIONS)
 file(READ src/app/report_questions.json UAGENT_REPORT_QUESTIONS)
@@ -374,6 +385,8 @@ add_library(uagent_web src/web/master.cc
 find_package(ZLIB REQUIRED)  # libcurl's own dependency: it inflates assets
 target_link_libraries(uagent_web PUBLIC uagent_app ZLIB::ZLIB)
 target_include_directories(uagent_web SYSTEM PRIVATE ${httplib_SOURCE_DIR})
+target_compile_definitions(uagent_web PRIVATE CPPHTTPLIB_NO_EXCEPTIONS
+                                              CPPHTTPLIB_NO_DEFAULT_USER_AGENT)
 target_sources(uagent_tools PRIVATE src/browser/browser.cc
                                     src/browser/broker.cc
                                     src/browser/runtime.cc
@@ -395,10 +408,14 @@ set(UAGENT_PCH
     <utility>
     <vector>)
 set(UAGENT_LIBRARIES uagent_core_base uagent_api uagent_toolcore uagent_agent
-                     uagent_tools uagent_app)
+                     uagent_tools uagent_app uagent_web)
 foreach(_uagent_lib IN LISTS UAGENT_LIBRARIES)
   target_precompile_headers(${_uagent_lib} PRIVATE ${UAGENT_PCH})
 endforeach()
+# Most of the web host's units parse httplib.h; the generated assets do not.
+target_precompile_headers(uagent_web PRIVATE "${httplib_SOURCE_DIR}/httplib.h")
+set_source_files_properties(${_web_generated} PROPERTIES
+                            SKIP_PRECOMPILE_HEADERS ON)
 
 # The code lives in the static libraries, so LTO has to cover them.
 include(CheckIPOSupported)
@@ -407,7 +424,7 @@ if(ipo_ok)
   foreach(_uagent_lib IN LISTS UAGENT_LIBRARIES)
     set_property(TARGET ${_uagent_lib} PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
   endforeach()
-  set_property(TARGET uagent uagent_web PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+  set_property(TARGET uagent PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 endif()
 
 include(CTest)
@@ -451,7 +468,6 @@ if(BUILD_TESTING)
                                       tests/unit/web_remote_test.cc
                                       tests/unit/browser_test.cc
                                       tests/unit/web_push_test.cc)
-  target_include_directories(uagent_tests SYSTEM PRIVATE ${httplib_SOURCE_DIR})
   target_link_libraries(uagent_tests PRIVATE uagent_web)
   # Not REUSE_FROM: the test binary is built with an extra -D.
   target_precompile_headers(uagent_tests PRIVATE ${UAGENT_PCH})
@@ -462,10 +478,11 @@ if(BUILD_TESTING)
   set_tests_properties(core PROPERTIES TIMEOUT 600)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   set(_groups runtime tools ui providers mcp agents sandbox web management)
+  # The longest groups, each dealt to three runners.
+  set(_parallel_groups web agents runtime)
   foreach(group IN LISTS _groups)
-    # The longest group by far: dealt to three runners.
     set(_runners)
-    if(group STREQUAL "runtime")
+    if(group IN_LIST _parallel_groups)
       set(_runners -j3)
     endif()
     add_test(NAME integration_${group}
@@ -476,7 +493,6 @@ if(BUILD_TESTING)
     # first, since only that names the case and prints its output.
     set_tests_properties(integration_${group} PROPERTIES TIMEOUT 900)
   endforeach()
-  set_tests_properties(integration_runtime PROPERTIES PROCESSORS 3)
   # Scores every scenario against the committed baseline.
   add_test(NAME behavior_eval
            COMMAND ${Python3_EXECUTABLE}

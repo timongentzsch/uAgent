@@ -5,7 +5,7 @@ not correctness gates, except the hermetic evaluation, which CTest runs as
 `behavior_eval`. Run from the repository root:
 
 ```sh
-python3 benchmarks/eval.py build/debug/uagent --check    # scenarios against the baseline
+python3 benchmarks/eval.py build/dev/uagent --check    # scenarios against the baseline
 cmake -B build/bench -DCMAKE_BUILD_TYPE=Release -DUAGENT_BUILD_BENCHMARKS=ON
 cmake --build build/bench --target uagent_bench && build/bench/uagent_bench
 ```

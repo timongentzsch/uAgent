@@ -886,7 +886,8 @@ json Request(const fs::path& root, const json& request) {
   if (mode == "preview" && mime.empty()) {
     return {{"error", "not found"}, {"status", 404}};
   }
-  return {{"data", HexEncode(bytes)},
+  // The bytes as they are: only the execution gateway's wire needs hex.
+  return {{"data", std::move(bytes)},
           {"mime", mime},
           {"name", target->filename().string()}};
 }

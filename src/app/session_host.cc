@@ -167,7 +167,7 @@ bool SessionHost::RefreshCatalogue(bool force) {
   }
   rescan_ = false;
   scanned_ = std::chrono::steady_clock::now();
-  auto list = catalogue_.List(SessionScope::kAll);
+  auto list = ListSessions(SessionScope::kAll);
   std::lock_guard lock(mutex_);
   bool changed = false;
   std::set<std::string> listed;

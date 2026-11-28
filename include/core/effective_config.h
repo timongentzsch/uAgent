@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "include/core/detail.h"
 #include "include/core/env.h"
 #include "include/core/file_watch.h"
 #include "include/core/json.h"
@@ -81,6 +82,11 @@ class ConfigManager {
   std::vector<std::string> deferred_;
   bool initialized_ = false;
 };
+
+// The saved detail level and thinking switch; `folder` as for Capture.
+const DetailLevel& ConfiguredDetail(const RuntimeConfig::Values& overrides = {},
+                                    std::optional<std::string> folder = {});
+bool ConfiguredThinking(std::optional<std::string> folder = {});
 
 }  // namespace uagent
 

@@ -169,58 +169,34 @@ int WebMain(const Options& options, char** argv) {
   // registry (the quick-check and connect timeouts of its update check) is
   // the saved value, and a restart applies a changed one.
   PublishSettings(settings.values);
-  auto setting = [&](const char* key, std::string_view fallback = {}) {
-    auto found = settings.values.find(key);
-    return found == settings.values.end() ? std::string(fallback)
-                                          : found->second;
-  };
   // The registry declares the default and the range. A port outside it is
   // refused here: a clamped one would listen where nobody asked.
   const ConfigDescriptor& range = Cfg("UAGENT_WEB_PORT");
   int64_t port = std::get<int64_t>(range.default_value);
-  const auto saved = settings.values.find(Cfg("UAGENT_WEB_PORT").EnvName());
-  if ((saved != settings.values.end() &&
-       !ParseInt64(saved->second.c_str(), port)) ||
+  if (const std::string saved = SettingText(range);
+      (!saved.empty() && !ParseInt64(saved.c_str(), port)) ||
       port < range.minimum || port > range.maximum) {
     fprintf(stderr, "web port must be between %s and %s\n",
             std::to_string(range.minimum).c_str(),
             std::to_string(range.maximum).c_str());
     return 2;
   }
-  std::string bind =
-      setting(Cfg("UAGENT_WEB_BIND").EnvName(),
-              std::get<std::string_view>(Cfg("UAGENT_WEB_BIND").default_value));
+  const std::string bind = StringSetting(Cfg("UAGENT_WEB_BIND"));
   if (bind != "127.0.0.1" && bind != "0.0.0.0") {
     fprintf(stderr, "web bind must be 127.0.0.1 or 0.0.0.0\n");
     return 2;
   }
-  const ConfigDescriptor& terminal = Cfg("UAGENT_WEB_TERMINAL");
-  bool terminal_on = std::get<bool>(terminal.default_value);
-  ParseBool(setting(Cfg("UAGENT_WEB_TERMINAL").EnvName()), terminal_on);
-  const ConfigDescriptor& detail = Cfg("UAGENT_WEB_NOTIFICATION_DETAIL");
-  bool notification_detail = std::get<bool>(detail.default_value);
-  ParseBool(setting(Cfg("UAGENT_WEB_NOTIFICATION_DETAIL").EnvName()),
-            notification_detail);
-  const ConfigDescriptor& idle = Cfg("UAGENT_WEB_TERMINAL_IDLE_MINUTES");
-  int64_t idle_minutes = std::get<int64_t>(idle.default_value);
-  ParseInt64(setting(Cfg("UAGENT_WEB_TERMINAL_IDLE_MINUTES").EnvName()).c_str(),
-             idle_minutes);
-  const ConfigDescriptor& scrollback = Cfg("UAGENT_WEB_TERMINAL_SCROLLBACK_KB");
-  int64_t scrollback_kb = std::get<int64_t>(scrollback.default_value);
-  ParseInt64(setting(scrollback.EnvName()).c_str(), scrollback_kb);
-  const ConfigDescriptor& upload = Cfg("UAGENT_ATTACHMENT_MB");
-  int64_t upload_mb = std::get<int64_t>(upload.default_value);
-  ParseInt64(setting(upload.EnvName()).c_str(), upload_mb);
-  bool update_check = false;
-  ParseBool(setting(Cfg("UAGENT_WEB_UPDATE_CHECK").EnvName()), update_check);
   return web::MasterMain(
-      {static_cast<int>(port), setting(Cfg("UAGENT_WEB_ORIGIN").EnvName()),
-       setting(Cfg("UAGENT_WEB_PUSH_CONTACT").EnvName()), notification_detail,
-       bind, setting(Cfg("UAGENT_BROWSER_DATA").EnvName()), terminal_on,
-       std::clamp(idle_minutes, idle.minimum, idle.maximum),
-       std::clamp(scrollback_kb, scrollback.minimum, scrollback.maximum),
-       std::clamp(upload_mb, upload.minimum, upload.maximum),
-       setting(Cfg("UAGENT_REMOTE_BUNDLE").EnvName()), update_check},
+      {static_cast<int>(port), StringSetting(Cfg("UAGENT_WEB_ORIGIN")),
+       StringSetting(Cfg("UAGENT_WEB_PUSH_CONTACT")),
+       BoolSetting(Cfg("UAGENT_WEB_NOTIFICATION_DETAIL")), bind,
+       StringSetting(Cfg("UAGENT_BROWSER_DATA")),
+       BoolSetting(Cfg("UAGENT_WEB_TERMINAL")),
+       LongSetting(Cfg("UAGENT_WEB_TERMINAL_IDLE_MINUTES")),
+       LongSetting(Cfg("UAGENT_WEB_TERMINAL_SCROLLBACK_KB")),
+       LongSetting(Cfg("UAGENT_ATTACHMENT_MB")),
+       StringSetting(Cfg("UAGENT_REMOTE_BUNDLE")),
+       BoolSetting(Cfg("UAGENT_WEB_UPDATE_CHECK"))},
       argv);
 }
 

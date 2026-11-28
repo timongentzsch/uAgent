@@ -25,6 +25,7 @@
 
 #include "include/agent/activity.h"
 #include "include/agent/session_links.h"
+#include "include/agent/session_search.h"
 #include "include/agent/transcript.h"
 #include "include/app/agent_tools.h"
 #include "include/app/folder_overview.h"
@@ -1472,6 +1473,22 @@ TEST_CASE(TestAFullCatalogueLeavesOutTheOldest) {
   CHECK(std::ranges::none_of(listed, [&](const SessionInfo& info) {
     return info.path == oldest.string();
   }));
+}
+
+TEST_CASE(TestACancelledSearchStopsAtOnce) {
+  namespace fs = std::filesystem;
+  TestWorkspace workspace("search-cancel");
+  const fs::path dir = fs::path(UagentDir(kHistoryDir));
+  fs::create_directories(dir);
+  WriteSessionFile(dir / "one.json");
+  const SessionSearchLimits limits{
+      .sessions = 10, .hits = 10, .per_session = 1};
+  const std::vector<SessionInfo> sessions = ListSessions(SessionScope::kAll);
+  CHECK(JsonValue(SearchSessions(sessions, "one", limits), "scanned", 0) == 1);
+  const json stopped =
+      SearchSessions(sessions, "one", limits, [] { return true; });
+  CHECK(JsonValue(stopped, "scanned", -1) == 0);
+  CHECK(JsonValue(stopped, "truncated", false));
 }
 
 TEST_CASE(TestAFolderHoldsWhatWorksInItAndTheAgentsUnderIt) {

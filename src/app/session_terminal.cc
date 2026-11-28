@@ -37,19 +37,6 @@ namespace {
 constexpr auto kPaintInterval = std::chrono::milliseconds(16);
 }  // namespace
 
-const DetailLevel& ConfiguredDetail(const RuntimeConfig::Values& overrides) {
-  return DetailFor(ConfigManager::Capture(overrides).Read().Get(
-      std::string(kDetailSetting)));
-}
-
-bool ConfiguredThinking() {
-  bool shown = false;
-  ParseBool(
-      ConfigManager::Capture({}).Read().Get(std::string(kThinkingSetting)),
-      shown);
-  return shown;
-}
-
 int Terminal::Run(const std::vector<std::string>& attachments) {
   if (!Attach()) return 1;
   std::vector<std::string> files = attachments;

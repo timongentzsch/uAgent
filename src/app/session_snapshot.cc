@@ -97,6 +97,15 @@ std::shared_ptr<const SessionHost::SavedHistory> SessionHost::ReadHistory(
   return history;
 }
 
+json SessionHost::SearchHistory(const std::string& path,
+                                const std::string& query, size_t limit) {
+  const auto history = ReadHistory(path);
+  if (!history->loaded.record) {
+    return {{"error", history->loaded.status.message}};
+  }
+  return history->view.Search(query, limit);
+}
+
 std::vector<json> SessionHost::RefreshInvalidations(
     const std::vector<std::string>& projects) {
   std::lock_guard lock(mutex_);

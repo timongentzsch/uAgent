@@ -98,7 +98,7 @@ std::string SocketPath() {
   return base.empty() ? "" : base + "/service.sock";
 }
 std::string RfbPath(const std::string& instance) {
-  if (instance.size() != 1 || instance[0] < '0' || instance[0] > '4') return "";
+  if (InstanceIndex(instance) < 0) return "";
   auto base = DataDirectory();
   if (instance != "0") base += "/p" + instance;
   return base.empty() ? "" : base + "/display.sock";

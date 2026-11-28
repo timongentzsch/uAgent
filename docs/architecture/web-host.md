@@ -22,7 +22,7 @@ conversation's runtime over the session protocol ([Overview](overview.md)).
 
 The listener is cpp-httplib with a pool that idles at 4 workers and grows
 to 41: 8 event streams (`kWebSseConnections`), 5 browser viewers
-(`kViewerInstances`), 16 terminal sockets (`kWebTerminalSockets`) and 12
+(`kBrowserInstances`), 16 terminal sockets (`kWebTerminalSockets`) and 12
 request workers; the queue holds 24. Read timeout 5 s, write timeout 2 s.
 Beside the pool, `Master::Run` starts three threads:
 

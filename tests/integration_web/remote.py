@@ -351,6 +351,10 @@ def test_file_operations_match_local_http_and_execution_gateway(root, home, *, b
                 assert_true(
                     status == remote.pop("status", 200) and local == remote, (mode, path, extra)
                 )
+            # The gateway sends file bytes as hex; the host serves them as they are.
+            remote = call({"op": "files", "mode": "raw", "path": "note.txt"})
+            status, local, _ = client.request(endpoint + "?" + urlencode({"raw": "note.txt"}))
+            assert_true(status == 200 and local == bytes.fromhex(remote["data"]), remote)
             for transport in ("local", "remote"):
                 read = call({"op": "files", "mode": "read", "path": "note.txt"})
                 operation = {
@@ -735,6 +739,13 @@ def test_remote_main_owns_provider_history_and_settings(root, home, *, binary):
                 list((remote_home / ".uagent").iterdir()) == [remote_home / ".uagent/remote"],
                 "remote acquired app state",
             )
+            # A remote file's bytes arrive as hex and are served as they are.
+            (project / "empty.bin").write_bytes(b"")
+            for name in ("copied.bin", "empty.bin"):
+                status, served, _ = web.request(
+                    f"/api/sessions/{session['id']}/files?" + urlencode({"raw": name})
+                )
+                assert_true(status == 200 and served == (project / name).read_bytes(), name)
             status, found, _ = web.json(f"/api/sessions/{session['id']}/files?find=remote.txt")
             assert_true(status == 200 and found["paths"] == ["remote.txt"], found)
             result = web.json(

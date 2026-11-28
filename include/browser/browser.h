@@ -8,12 +8,21 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "include/core/fd.h"
 #include "include/core/json.h"
 
 namespace uagent::browser {
 
+// The agent's own browser, "0", and the research browsers beside it.
+inline constexpr int kBrowserInstances = 5;
+// The index an instance id names, -1 for none.
+inline int InstanceIndex(std::string_view id) {
+  return id.size() == 1 && id[0] >= '0' && id[0] < '0' + kBrowserInstances
+             ? id[0] - '0'
+             : -1;
+}
 // Profile flushes get a bounded grace period before a child is killed.
 inline constexpr int kChildShutdownGraceMs = 5000;
 // Tabs the agent is shown; more than these it cannot tell apart anyway.

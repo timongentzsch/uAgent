@@ -7,13 +7,11 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
-#include <optional>
 #include <string>
 #include <utility>
 
 #include "include/agent/session_search.h"
 #include "include/agent/session_store.h"
-#include "include/agent/transcript.h"
 #include "include/app/asset_store.h"
 #include "include/app/session_host.h"
 #include "include/core/fs.h"
@@ -62,8 +60,10 @@ void Master::Search(const Request& request, Response& response) {
     return;
   }
   if (!request.has_param("session_id")) {
-    Reply(response, SearchSessions(ListSessions(SessionScope::kAll), query,
-                                   kSearchLimits));
+    // A page that gave up on the search stops it.
+    Reply(response,
+          SearchSessions(ListSessions(SessionScope::kAll), query, kSearchLimits,
+                         request.is_connection_closed));
     return;
   }
   std::string path;
@@ -71,14 +71,13 @@ void Master::Search(const Request& request, Response& response) {
     std::lock_guard lock(mutex_);
     path = host_.AssetPath(request.get_param_value("session_id"));
   }
-  std::string error;
-  const auto conversation =
-      path.empty() ? std::nullopt : LoadConversation(path, error);
-  if (!conversation) {
-    Error(response, path.empty() ? "unknown session" : error, 404);
+  json hits = path.empty()
+                  ? json{{"error", "unknown session"}}
+                  : host_.SearchHistory(path, query, kSessionSearchHits);
+  if (hits.is_object()) {
+    Error(response, JsonValue(hits, "error", ""), 404);
     return;
   }
-  json hits = TranscriptView(*conversation).Search(query, kSessionSearchHits);
   const bool truncated = hits.size() >= kSessionSearchHits;
   Reply(response, {{"hits", std::move(hits)}, {"truncated", truncated}});
 }

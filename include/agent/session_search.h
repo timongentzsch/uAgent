@@ -4,6 +4,7 @@
 #define UAGENT_INCLUDE_AGENT_SESSION_SEARCH_H_
 
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -23,9 +24,11 @@ struct SessionSearchLimits {
   size_t per_session = 0;  // its newest rows
 };
 
-// {hits, scanned, truncated}: truncated when a limit stopped the search early.
+// {hits, scanned, truncated}: truncated when a limit or `cancelled` stopped
+// the search early.
 json SearchSessions(const std::vector<SessionInfo>& sessions,
-                    const std::string& query, SessionSearchLimits limits);
+                    const std::string& query, SessionSearchLimits limits,
+                    const std::function<bool()>& cancelled = {});
 
 }  // namespace uagent
 #endif  // UAGENT_INCLUDE_AGENT_SESSION_SEARCH_H_

@@ -467,19 +467,25 @@
   // Values a page takes from a CSV or JSON file of its folder, by its marks
   // (skills/artifact/references/data.md): filled by their own code once the
   // page has loaded, after a sheet or a whiteboard is drawn, so a capture
-  // waits for them; what is missing is said to the agent.
-  addEventListener("DOMContentLoaded", () => {
+  // waits for them; what is missing is said to the agent. An update fills
+  // them again, after the same drawing, and says only their new problems.
+  let drawing;
+  const fillMarks = () => {
+    drawing ??= Promise.resolve(window.uagentReady);
     const marks = [...document.querySelectorAll("[data-source][data-field]")];
-    if (!marks.length) return;
-    const before = window.uagentReady;
-    window.uagentReady = Promise.all([
-      before,
-      import(`${base}~sheet/marks.js`).then(
-        (code) => code.fill(marks, base, (type, data) => send(type, data)),
-        (error) => [`values from files were not filled: ${error.message}`],
-      ),
-    ]).then(([drawn, said]) => [...(drawn ?? []), ...said]);
-  });
+    const said = marks.length
+      ? import(`${base}~sheet/marks.js`).then(
+          (code) => code.fill(marks, base, (type, data) => send(type, data)),
+          (error) => [`values from files were not filled: ${error.message}`],
+        )
+      : [];
+    window.uagentReady = Promise.all([drawing, said]).then(([drawn, said]) => [
+      ...(drawn ?? []),
+      ...said,
+    ]);
+    return window.uagentReady;
+  };
+  addEventListener("DOMContentLoaded", fillMarks);
 
   if (parent === window) {
     // Alone, what is wrong with it goes to the console, but only in a window
@@ -1181,8 +1187,7 @@
     const changed = new Set();
     morph(document.body, next.body, changed);
     notes()?.style.setProperty("display", "none", "important");
-    for (const mark of document.querySelectorAll("[data-source][data-field]"))
-      void fill(mark);
+    await fillMarks();
     repaged?.();
     for (const element of changed)
       element.setAttribute("data-uagent-changed", "");

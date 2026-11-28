@@ -361,21 +361,10 @@ void Api::PreserveAssistantReasoning(json& message,
 }
 
 ChatResult Api::Chat(const json& messages, const json& tool_schemas,
-                     int64_t timeout_s, const std::string& session_id,
-                     size_t estimated_bytes) {
+                     int64_t timeout_s, const std::string& session_id) {
   ChatResult res;
   http_exchanges = json::array();
   auto overall_started = std::chrono::steady_clock::now();
-  size_t estimated = estimated_bytes;
-  if (estimated == 0) {
-    estimated = JsonEstimatedBytes(messages) + JsonEstimatedBytes(tool_schemas);
-  }
-  if (estimated > kRequestBytes) {
-    res.error = "request exceeds " + std::to_string(kRequestBytes) + " bytes";
-    res.request_preparation_ms = ElapsedMs(overall_started);
-    res.end_to_end_ms = res.request_preparation_ms;
-    return res;
-  }
   std::string payload = ChatPayload(messages, tool_schemas, session_id);
   if (payload.size() > kRequestBytes) {
     res.error = "serialized request exceeds " + std::to_string(kRequestBytes) +
@@ -405,6 +394,7 @@ ChatResult Api::Chat(const json& messages, const json& tool_schemas,
   // retry backoff shows only in end_to_end_ms.
   auto attempt_started = started;
   auto stamp = [&] {
+    res.request_bytes = payload.size();
     res.request_preparation_ms = preparation_ms;
     res.duration_ms = ElapsedMs(attempt_started);
     res.end_to_end_ms = ElapsedMs(overall_started);

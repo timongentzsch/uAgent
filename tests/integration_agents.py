@@ -873,6 +873,7 @@ def test_agent_inherits_yolo_and_keeps_its_chosen_mode_after_restart(root, home,
         assert_true([e["seq"] for e in events()] == list(range(1, len(kinds) + 1)), events())
         request = next(e["data"] for e in events() if e["type"] == "request.completed")
         assert_true(request["context_tokens"] > 0 and "usage" in request, request)
+        assert_true(request["request_bytes"] > 0, request)
 
 
 def test_readonly_yolo_children_can_research_without_parent_decisions(root, home, *, binary):

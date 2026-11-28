@@ -7,6 +7,7 @@
 #include <string_view>
 #include <utility>
 
+#include "include/api/capabilities.h"
 #include "include/api/client.h"
 #include "include/api/provider_data.h"
 #include "include/api/wire.h"
@@ -135,7 +136,8 @@ void AppendResponsesMessage(json& input, const json& message) {
   bool replay_message = false;
   std::set<std::string> replay_calls;
   if (role == "assistant") {
-    if (const json* replay = MatchingReplay(message, "responses")) {
+    if (const json* replay =
+            MatchingReplay(message, WireApiName(WireApi::kResponses))) {
       const json* items = JsonArray(*replay, "items");
       if (items) {
         for (const json& item : *items) {
@@ -311,7 +313,8 @@ json AnthropicMessages(const json& canonical, std::string& system,
     if (role != "user" && role != "assistant") continue;
     json blocks;
     if (role == "assistant") {
-      const json* replay = MatchingReplay(message, "anthropic_messages");
+      const json* replay =
+          MatchingReplay(message, WireApiName(WireApi::kAnthropicMessages));
       const json* replay_content =
           replay ? JsonArray(*replay, "content") : nullptr;
       if (replay_content && !replay_content->empty()) {

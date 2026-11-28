@@ -130,8 +130,9 @@ json HeaderJson(const SessionMetadata& metadata) {
   return header;
 }
 
-std::string StateText(const SessionState& state,
-                      const Conversation* conversation) {
+// Appends the state's JSON to `text`.
+void AppendStateText(std::string& text, const SessionState& state,
+                     const Conversation* conversation) {
   json value = {
       {"message_kinds", MessageKindsJson(conversation ? conversation->Kinds()
                                                       : state.message_kinds)},
@@ -145,19 +146,21 @@ std::string StateText(const SessionState& state,
       {"route_usage", RouteUsageJson(state.route_usage)},
       {"delivered_mail", state.delivered_mail}};
   // Serialize borrowed arrays directly: the live transcript stays in place.
-  std::string text = JsonDump(value);
+  text += JsonDump(value);
   text.pop_back();
   for (const auto& [name, field] :
        {std::pair{"display", &state.display},
         {"messages",
          conversation ? &conversation->Messages() : &state.messages}}) {
-    text += "," + JsonDump(name) + ":" + JsonDump(*field);
+    text += ',';
+    text += JsonDump(name);
+    text += ':';
+    text += JsonDump(*field);
   }
   // The live archive keeps its segments serialized since archiving.
-  return text + ",\"archive\":" +
-         (conversation ? conversation->ArchiveText()
-                       : JsonDump(state.archive)) +
-         "}";
+  text += ",\"archive\":";
+  text += conversation ? conversation->ArchiveText() : JsonDump(state.archive);
+  text += '}';
 }
 
 }  // namespace
@@ -203,15 +206,15 @@ SessionStoreStatus SessionStore::Save(const std::string& path,
     return Error(SessionStoreError::kInvalid,
                  "refusing to save incomplete session state");
   }
-  std::string header_text = JsonDump(header);
-  std::string body = StateText(record.state, conversation);
-  if (header_text.size() >= kSessionHeaderBytes ||
-      body.size() > kSessionReadBytes -
-                        std::min(kSessionReadBytes, header_text.size() + 1)) {
+  std::string content = JsonDump(header);
+  const size_t header_bytes = content.size();
+  content += '\n';
+  AppendStateText(content, record.state, conversation);
+  if (header_bytes >= kSessionHeaderBytes ||
+      content.size() > kSessionReadBytes) {
     return Error(SessionStoreError::kInvalid,
                  "session exceeds readable storage limits");
   }
-  const std::string content = header_text + "\n" + body;
   const size_t digest = std::hash<std::string>{}(content);
   std::error_code ignored;
   if (saved && saved->path == path && saved->digest == digest &&

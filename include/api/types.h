@@ -128,6 +128,7 @@ struct ChatResult {
   // adapters strip this from every other provider's request.
   json replay = json::object();
   json usage;
+  size_t request_bytes = 0;  // the serialized request's size in bytes
   int64_t http_status = 0;
   int64_t retry_after_s = 0;
   std::string started_at;

@@ -6,6 +6,7 @@
 #include <string_view>
 #include <utility>
 
+#include "include/api/capabilities.h"
 #include "include/api/retry.h"
 #include "include/api/wire.h"
 #include "include/core/json.h"
@@ -57,16 +58,22 @@ void AddAnnotations(const json& annotations, ChatResult& result) {
   }
 }
 
-std::string AddReasoningDetails(const json& details, ChatResult& result) {
-  std::string streamed_text;
-  if (!details.is_array()) return streamed_text;
+// Merges the details into the result and streams their text; true when any
+// carried text.
+bool AddReasoningDetails(const json& details, ChatResult& result,
+                         WireStreamDelta& delta) {
+  bool streamed = false;
   for (const json& detail : details) {
     if (!detail.is_object()) continue;
     std::string type = JsonValue(detail, "type", "");
-    if (type == "reasoning.text") {
-      streamed_text += JsonValue(detail, "text", "");
-    } else if (type == "reasoning.summary") {
-      streamed_text += JsonValue(detail, "summary", "");
+    const bool summary = type == "reasoning.summary";
+    if (std::string text = JsonValue(detail, summary ? "summary" : "text", "");
+        (summary || type == "reasoning.text") && !text.empty()) {
+      streamed = true;
+      AddReasoningDelta(
+          delta,
+          type + "/" + std::to_string(JsonValue(detail, "index", int64_t{-1})),
+          summary ? "summary" : "reasoning", std::move(text));
     }
     int64_t index = JsonValue(detail, "index", -1);
     json* target = nullptr;
@@ -102,7 +109,7 @@ std::string AddReasoningDetails(const json& details, ChatResult& result) {
       }
     }
   }
-  return streamed_text;
+  return streamed;
 }
 
 void ApplyStreamError(const json& error, ChatResult& result,
@@ -172,14 +179,11 @@ WireStreamDelta DecodeChatCompletionsEvent(
   if (event_delta.contains("annotations")) {
     AddAnnotations(event_delta["annotations"], result);
   }
-  std::string details_reasoning;
-  if (event_delta.contains("reasoning_details") &&
-      event_delta["reasoning_details"].is_array()) {
+  bool details_reasoning = false;
+  if (const json* details = JsonArray(event_delta, "reasoning_details")) {
     result.reasoning_details_field = true;
-    details_reasoning =
-        AddReasoningDetails(event_delta["reasoning_details"], result);
-    delta.activity =
-        delta.activity || !event_delta["reasoning_details"].empty();
+    details_reasoning = AddReasoningDetails(*details, result, delta);
+    delta.activity = delta.activity || !details->empty();
   }
   std::string direct_reasoning;
   const std::string* content_reasoning =
@@ -192,19 +196,7 @@ WireStreamDelta DecodeChatCompletionsEvent(
   if (direct_reasoning.empty() && content_reasoning) {
     direct_reasoning = *content_reasoning;
   }
-  if (!details_reasoning.empty()) {
-    for (const json& detail : event_delta["reasoning_details"]) {
-      const std::string type = JsonValue(detail, "type", "");
-      const bool summary = type == "reasoning.summary";
-      if (!summary && type != "reasoning.text") continue;
-      const std::string text =
-          JsonValue(detail, summary ? "summary" : "text", "");
-      if (text.empty()) continue;
-      const std::string part =
-          type + "/" + std::to_string(JsonValue(detail, "index", int64_t{-1}));
-      AddReasoningDelta(delta, part, summary ? "summary" : "reasoning", text);
-    }
-  } else if (!direct_reasoning.empty()) {
+  if (!details_reasoning && !direct_reasoning.empty()) {
     AddReasoningDelta(delta, "reasoning", "reasoning",
                       std::move(direct_reasoning));
   }
@@ -358,7 +350,8 @@ void RecordResponsesReplay(int slot, const json& item,
     (void)index;
     items.push_back(replay);
   }
-  result.replay = {{"wire_api", "responses"}, {"items", std::move(items)}};
+  result.replay = {{"wire_api", WireApiName(WireApi::kResponses)},
+                   {"items", std::move(items)}};
 }
 
 void ResponsesSummary(const json& item, int slot, bool complete,
@@ -470,9 +463,9 @@ WireStreamDelta DecodeResponsesEvent(const json& value, ChatResult& result,
     const json* item = JsonObject(value, "item");
     if (!item) return delta;
     const std::string item_type = JsonValue(*item, "type", "");
+    const int slot = ResponsesSlot(value, state, calls);
     if (item_type == "function_call") {
       delta.tool_arguments = true;
-      int slot = ResponsesSlot(value, state, calls);
       if (slot < 0) return delta;
       ToolCall& call = calls[slot];
       MergeStreamIdentity(call.id, JsonValue(*item, "call_id", ""));
@@ -482,7 +475,6 @@ WireStreamDelta DecodeResponsesEvent(const json& value, ChatResult& result,
         if (!arguments.empty()) call.args = std::move(arguments);
       }
     } else if (item_type == "reasoning") {
-      const int slot = ResponsesSlot(value, state, calls);
       ResponsesSummary(*item, slot, type.ends_with(".done"), delta);
     } else if (item_type == "message") {
       AddAnnotationsFromMessage(*item, result);
@@ -498,29 +490,21 @@ WireStreamDelta DecodeResponsesEvent(const json& value, ChatResult& result,
       }
     }
     if (type.ends_with(".done")) {
-      RecordResponsesReplay(ResponsesSlot(value, state, calls), *item, state,
-                            result);
+      RecordResponsesReplay(slot, *item, state, result);
     }
-    if (item_type == "web_search_call") {
+    if (item_type.ends_with("_call") && item_type != "function_call") {
+      const std::string tool = item_type.substr(0, item_type.size() - 5);
       const json* action = JsonObject(*item, "action");
       std::string id = JsonValue(*item, "id", "");
-      // The key reads `id` before the call moves it: argument evaluation order
-      // is unspecified.
-      std::string key = HostedToolKey(id, ResponsesSlot(value, state, calls));
+      std::string key = HostedToolKey(id, slot);
       MarkHostedTool(delta, state.hosted, key, std::move(id),
                      type.ends_with(".added")
                          ? HostedToolPhase::kStarted
                          : SearchStopPhase(JsonValue(*item, "status", "")),
-                     action ? JsonArraySize(*action, "sources") : -1);
-    } else if (item_type.ends_with("_call") && item_type != "function_call") {
-      std::string id = JsonValue(*item, "id", "");
-      std::string key = HostedToolKey(id, ResponsesSlot(value, state, calls));
-      MarkHostedTool(delta, state.hosted, key, std::move(id),
-                     type.ends_with(".added")
-                         ? HostedToolPhase::kStarted
-                         : SearchStopPhase(JsonValue(*item, "status", "")),
-                     /*source_count=*/-1,
-                     item_type.substr(0, item_type.size() - 5));
+                     tool == "web_search" && action
+                         ? JsonArraySize(*action, "sources")
+                         : -1,
+                     tool);
     }
     delta.activity = true;
     return delta;
@@ -586,7 +570,7 @@ void SetAnthropicReplay(const AnthropicStreamState& state, ChatResult& result) {
     (void)index;
     if (!block.block.empty()) content.push_back(block.block);
   }
-  result.replay = {{"wire_api", "anthropic_messages"},
+  result.replay = {{"wire_api", WireApiName(WireApi::kAnthropicMessages)},
                    {"content", std::move(content)}};
 }
 
@@ -651,42 +635,32 @@ WireStreamDelta DecodeAnthropicEvent(const json& value, ChatResult& result,
       if (started->contains("input") && !(*started)["input"].empty()) {
         call.args = JsonDump((*started)["input"]);
       }
-    } else if (block_type == "server_tool_use" &&
-               JsonValue(*started, "name", "") == "web_search") {
-      std::string id = JsonValue(*started, "id", "");
-      state.open_search = HostedToolKey(id, index);
-      MarkHostedTool(delta, state.hosted, state.open_search, std::move(id),
-                     HostedToolPhase::kSearching, /*source_count=*/-1);
-    } else if (block_type == "web_search_tool_result") {
-      // An error record is a failed search, not a completed one with no
-      // sources; Anthropic reports it in place of the result array.
-      const json* failure = JsonObject(*started, "content");
-      std::string id = JsonValue(*started, "tool_use_id", "");
-      std::string key = id.empty() && !state.open_search.empty()
-                            ? state.open_search
-                            : HostedToolKey(id, index);
-      MarkHostedTool(delta, state.hosted, key, std::move(id),
-                     failure && JsonValue(*failure, "type", "") ==
-                                    "web_search_tool_result_error"
-                         ? HostedToolPhase::kFailed
-                         : HostedToolPhase::kCompleted,
-                     JsonArraySize(*started, "content"));
     } else if (block_type == "server_tool_use") {
+      const std::string tool = JsonValue(*started, "name", "");
       std::string id = JsonValue(*started, "id", "");
       std::string key = HostedToolKey(id, index);
-      MarkHostedTool(delta, state.hosted, key, std::move(id),
-                     HostedToolPhase::kStarted, /*source_count=*/-1,
-                     JsonValue(*started, "name", ""));
+      const bool search = tool == "web_search";
+      if (search) state.open_search = key;
+      MarkHostedTool(
+          delta, state.hosted, key, std::move(id),
+          search ? HostedToolPhase::kSearching : HostedToolPhase::kStarted,
+          /*source_count=*/-1, tool);
     } else if (block_type.ends_with("_tool_result")) {
+      const std::string tool = block_type.substr(0, block_type.size() - 12);
+      const bool search = tool == "web_search";
+      // An error record is a failed run, not a completed one with no
+      // sources; Anthropic reports it in place of the result.
       const json* outcome = JsonObject(*started, "content");
       std::string id = JsonValue(*started, "tool_use_id", "");
-      std::string key = HostedToolKey(id, index);
+      std::string key = search && id.empty() && !state.open_search.empty()
+                            ? state.open_search
+                            : HostedToolKey(id, index);
       MarkHostedTool(
           delta, state.hosted, key, std::move(id),
           outcome && JsonValue(*outcome, "type", "").ends_with("_error")
               ? HostedToolPhase::kFailed
               : HostedToolPhase::kCompleted,
-          /*source_count=*/-1, block_type.substr(0, block_type.size() - 12));
+          search ? JsonArraySize(*started, "content") : -1, tool);
     }
     delta.activity = true;
     return delta;

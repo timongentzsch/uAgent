@@ -76,8 +76,7 @@ class Api : public ApiSettings {
   std::string ChatPayload(const json& messages, const json& tool_schemas,
                           const std::string& session_id = "");
   ChatResult Chat(const json& messages, const json& tool_schemas,
-                  int64_t timeout_s = 0, const std::string& session_id = "",
-                  size_t estimated_bytes = 0);
+                  int64_t timeout_s = 0, const std::string& session_id = "");
   // timeout_s bounds one attempt, deadline the whole operation with retries.
   JsonResponse Post(const std::string& path, const json& body,
                     int64_t timeout_s = 120, int attempts = 1,

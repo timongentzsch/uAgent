@@ -180,13 +180,13 @@ json PresentationJson(const PresentationRecord& record) {
   return value;
 }
 
-json AppProjection(const Event& event) {
-  json data = event.data.is_object() ? event.data : json::object();
-  if (!event.data.is_null() && !event.data.is_object()) {
-    data["value"] = event.data;
-  }
-  if (!event.text.empty() && !data.contains("text")) {
-    data["text"] = std::string(event.text);
+// Takes the event's data: the projection is its last use.
+json AppProjection(Event& event) {
+  json data = json::object();
+  if (event.data.is_object()) {
+    data = std::move(event.data);
+  } else if (!event.data.is_null()) {
+    data["value"] = std::move(event.data);
   }
   if (event.presentation) {
     data["presentation"] = PresentationJson(*event.presentation);
@@ -531,9 +531,9 @@ void Emit(Event event) noexcept {
 
 ResponseObservation::ResponseObservation(const std::string& label, json context)
     : context_(std::move(context)) {
-  Event event{EventId::kResponseStarted, context_};
-  event.text = label;
-  Emit(std::move(event));
+  json data = context_;
+  data["text"] = label;
+  Emit(Event{EventId::kResponseStarted, std::move(data)});
 }
 
 ResponseObservation::~ResponseObservation() {

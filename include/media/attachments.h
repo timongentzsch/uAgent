@@ -108,6 +108,10 @@ std::pair<json, bool> ComposeSteeredContent(const std::string& input,
                                             const json& attachments,
                                             std::string& error);
 
+// Whether PrepareAttachments rewrites this part.
+bool AttachmentNeedsPreparation(const json& part,
+                                const ProviderCapabilities& capabilities,
+                                bool vision_fallback);
 // Resolves retained references for one request; history keeps the originals.
 bool PrepareAttachments(json& messages,
                         const ProviderCapabilities& capabilities,

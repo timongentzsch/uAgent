@@ -34,9 +34,10 @@ const file = tables.length || named === "1" ? "" : (named ?? "");
 const title = decodeURIComponent(file).replace(/\.[^.]+$/, "");
 const here = new URL(".", import.meta.url).href;
 
-// The engine calculates in a worker made for each answer, ended once it
-// answers, or once it has not in this long: a formula it never returns
-// from would otherwise hold the page, and the app around it, still.
+// The engine calculates in one worker, asked one question at a time. It is
+// ended, and made again for the next, once it has no answer: it panicked,
+// failed, or has not answered in this long. A formula it never returns from
+// would otherwise hold the page, and the app around it, still.
 const LIMIT = 20_000;
 // Past this the app says the sheet is calculating; sooner, nothing shows.
 const MOMENT = 500;
@@ -63,35 +64,44 @@ const WORKER = URL.createObjectURL(
 );
 // The engine's answer (calculate.js), or why there is none: it panicked,
 // did not answer in time, or failed.
+let worker;
+let asked = Promise.resolve();
 const ask = (request) =>
-  new Promise((done) => {
-    let worker;
-    try {
-      worker = new Worker(WORKER);
-    } catch (error) {
-      return done({ failed: error.message });
-    }
-    let said = false;
-    const shown = setTimeout(() => {
-      said = true;
-      post({ type: "calculating", on: true });
-    }, MOMENT);
-    const end = (answer) => {
-      clearTimeout(shown);
-      clearTimeout(limit);
-      worker.terminate();
-      if (said) post({ type: "calculating", on: false });
-      done(answer);
-    };
-    const limit = setTimeout(() => end({ late: true }), LIMIT);
-    worker.onmessage = ({ data }) => end(data);
-    worker.onerror = (event) =>
-      end({ failed: event.message || "the engine did not start" });
-    compiled.then(
-      (module) => worker.postMessage({ ...request, module }),
-      (error) => end({ failed: error.message }),
-    );
-  });
+  (asked = asked.then(
+    () =>
+      new Promise((done) => {
+        try {
+          worker ??= new Worker(WORKER);
+        } catch (error) {
+          return done({ failed: error.message });
+        }
+        const own = worker;
+        let said = false;
+        const shown = setTimeout(() => {
+          said = true;
+          post({ type: "calculating", on: true });
+        }, MOMENT);
+        const end = (answer) => {
+          clearTimeout(shown);
+          clearTimeout(limit);
+          own.onmessage = own.onerror = null;
+          if (answer.panicked || answer.late || "failed" in answer) {
+            own.terminate();
+            worker = undefined;
+          }
+          if (said) post({ type: "calculating", on: false });
+          done(answer);
+        };
+        const limit = setTimeout(() => end({ late: true }), LIMIT);
+        own.onmessage = ({ data }) => end(data);
+        own.onerror = (event) =>
+          end({ failed: event.message || "the engine did not start" });
+        compiled.then(
+          (module) => own.postMessage({ ...request, module }),
+          (error) => end({ failed: error.message }),
+        );
+      }),
+  ));
 
 // The grid is measured as its stylesheet lays it out: drawn once that has
 // loaded, or failed to.
@@ -148,11 +158,8 @@ async function open() {
   };
   const written = file ? await read().catch(unread) : tables.map(readTab);
   if (typeof written === "string") return [written];
-  const texts = new WeakMap();
-  const textOf = (tab) =>
-    texts.get(tab) ?? texts.set(tab, tableText(tab)).get(tab);
   // Each tab's table as the file holds it.
-  const told = written.map(textOf);
+  const told = written.map(tableText);
   // The edits that make the file hold `next`: every table, where tabs were
   // put in or taken out, over those the file has.
   const editsOf = (next) =>
@@ -162,11 +169,11 @@ async function open() {
             tab: 0,
             tabs: told.length,
             all: true,
-            table: next.map(textOf).join("\n"),
+            table: next.map(tableText).join("\n"),
           },
         ]
       : next.flatMap((tab, at) => {
-          const table = textOf(tab);
+          const table = tableText(tab);
           return table === told[at]
             ? []
             : [{ tab: at, tabs: told.length, table }];
@@ -653,7 +660,7 @@ async function open() {
           ];
           for (const edit of editsOf(book.made))
             post({ type: "edit", ...edit, undo, redo, errors: found });
-          told.splice(0, Infinity, ...book.made.map(textOf));
+          told.splice(0, Infinity, ...book.made.map(tableText));
         }
         return changed === true;
       } finally {

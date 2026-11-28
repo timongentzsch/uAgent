@@ -288,22 +288,36 @@ const SHEET_LOOK = {
 };
 // What every page takes: the colours of what is marked inside it.
 const PAGE_LOOK = { pick: "page-pick", changed: "page-changed" };
-function tellLook(frame: HTMLIFrameElement | null, sheet: boolean) {
+// What each frame was last told: a restyle that changes none of it, as a
+// pane's resize does, tells nothing. A page that is ready again is told all.
+const looks = new WeakMap<HTMLIFrameElement, string>();
+function tellLook(
+  frame: HTMLIFrameElement | null,
+  sheet: boolean,
+  ready = false,
+) {
   if (!frame) return;
   const style = getComputedStyle(frame);
-  const set = (name: string, value: string) =>
-    tell(frame, { type: "tweak", name: `--${name}`, value });
-  const all = (prefix: string, look: Record<string, string>) => {
-    for (const [name, from] of Object.entries(look))
-      set(`${prefix}-${name}`, style.getPropertyValue(`--${from}`).trim());
+  const look: [string, string][] = [];
+  const all = (prefix: string, names: Record<string, string>) => {
+    for (const [name, from] of Object.entries(names))
+      look.push([
+        `--${prefix}-${name}`,
+        style.getPropertyValue(`--${from}`).trim(),
+      ]);
   };
   all("uagent", PAGE_LOOK);
-  if (!sheet) return;
-  all("sheet", SHEET_LOOK);
-  set(
-    "sheet-font",
-    `${style.fontSize}/${style.lineHeight} ${style.fontFamily}`,
-  );
+  if (sheet) {
+    all("sheet", SHEET_LOOK);
+    look.push([
+      "--sheet-font",
+      `${style.fontSize}/${style.lineHeight} ${style.fontFamily}`,
+    ]);
+  }
+  const said = JSON.stringify(look);
+  if (!ready && looks.get(frame) === said) return;
+  looks.set(frame, said);
+  for (const [name, value] of look) tell(frame, { type: "tweak", name, value });
 }
 
 export const pageAddress = (base: string, path: string) =>
@@ -388,7 +402,7 @@ export default function Frame({
       if (event.data?.uagentDesign !== 1) return;
       if (event.data.type === "ready") {
         setSheet(!!event.data.sheet);
-        tellLook(frame.current, !!event.data.sheet);
+        tellLook(frame.current, !!event.data.sheet, true);
       }
       if (event.data.type === "drawn") {
         const { drawn: was, as } = going.current;

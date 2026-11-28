@@ -123,6 +123,22 @@ test("a press picks the outermost element, a drag moves it by its translate alon
   await expect(bar.getByRole("button", { name: "Put back" })).toHaveCount(0);
 });
 
+test("a change written to one slide draws that slide again in the legend, not the others", async ({
+  page: app,
+  session,
+  host,
+}) => {
+  const { files, stage, saved } = await openSlide(app, session, host);
+  const thumb = (path) =>
+    files.locator(`.page-legend-item[data-path="${path}"] iframe`);
+  const next = await thumb("deck/02-next.html").getAttribute("src");
+  const from = await middle(stage.locator("h1"));
+  await drag(app, from, [from[0] + 60, from[1] + 30]);
+  await expect.poll(saved).toMatch(/<h1 style="translate: /);
+  await expect(thumb("deck/01-plan.html")).toHaveAttribute("src", /saved=1/);
+  expect(await thumb("deck/02-next.html").getAttribute("src")).toBe(next);
+});
+
 test("a press again on the one picked types in the text under it, which is saved; a press elsewhere ends the typing", async ({
   page: app,
   session,

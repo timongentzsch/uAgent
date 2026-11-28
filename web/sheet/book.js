@@ -550,8 +550,8 @@ const BLANK = { shown: "", kind: "number", format: "general" };
 // What the page reads of the tabs, calculated: for each tab, each cell as
 // it shows, its kind and its pattern, and a number to fifteen digits, so it
 // sorts and sums exactly; the look a rule gives a cell it is set on; the
-// rules not understood. In a worker made for one answer and ended after it:
-// the workbook is not freed, which after a panic it could not be.
+// rules not understood. In the worker the page keeps: the workbook is freed
+// once read, and after a panic, when it cannot be, the worker is ended.
 export function tableOf(engine, tabs) {
   const ruled = tabs.map(rulesOf);
   const model = workbookOf(engine, tabs, ruled);
@@ -598,6 +598,7 @@ export function tableOf(engine, tabs) {
       }),
     );
   });
+  model.free();
   return table;
 }
 
@@ -681,7 +682,9 @@ export function xlsxOf(engine, tabs) {
   });
   workbook.resumeEvaluation();
   workbook.evaluate();
-  return workbook.toXlsx();
+  const xlsx = workbook.toXlsx();
+  workbook.free();
+  return xlsx;
 }
 
 // `locked` for the tabs of an Excel or CSV file: no change is made to them.

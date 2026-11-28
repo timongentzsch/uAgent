@@ -1,6 +1,6 @@
-// The engine at work for a sheet's page, in a worker the page makes for
-// each answer: what is read of its tabs, a file's tabs, or the tabs as an
-// Excel file.
+// The engine at work for a sheet's page, in the worker the page keeps for
+// it: what is read of its tabs, a file's tabs, or the tabs as an Excel
+// file.
 
 import { tableOf, xlsxOf } from "./book.js";
 import init, * as engine from "./wasm.js";

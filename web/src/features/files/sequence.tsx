@@ -267,11 +267,17 @@ export default function Sequence({
     `${page(board.path)}${more}${board.at === undefined ? "" : `#${board.at + 1}`}`;
   // A block saved from here is in the file, which the legend draws again
   // once the block or the page is left: in WebKit a frame that loads ends
-  // what the block can undo.
-  const wrote = useRef(0);
-  const [saves, setSaves] = useState(0);
+  // what the block can undo. Only the boards of a file written load again.
+  const wrote = useRef<Record<string, number>>({});
+  const [saves, setSaves] = useState(wrote.current);
+  const written = () => {
+    wrote.current = {
+      ...wrote.current,
+      [path]: (wrote.current[path] ?? 0) + 1,
+    };
+  };
   const srcs = boards.map((board) =>
-    address(board, saves ? `&saved=${saves}` : ""),
+    address(board, saves[board.path] ? `&saved=${saves[board.path]}` : ""),
   );
   const stamp = srcs.join("\n");
   const frame = useRef<HTMLIFrameElement>(null);
@@ -468,7 +474,7 @@ export default function Sequence({
   const back = (redo: boolean) =>
     void undo?.(redo).then((made) => {
       if (!made) return;
-      wrote.current++;
+      written();
       setSaves(wrote.current);
       setNoted(undefined);
       setLoad((count) => count + 1);
@@ -605,7 +611,7 @@ export default function Sequence({
           `Saved, but a block typed in before is not in the file: ${done.owed}`,
         );
       else setSaved({ text: "Saved" });
-      if (editable) wrote.current++;
+      if (editable) written();
     } catch (error) {
       refused(error instanceof Error ? error.message : "Not saved");
     }
@@ -1243,7 +1249,7 @@ export default function Sequence({
                       if (message.result === "load")
                         setLoad((count) => count + 1);
                       // The legend draws the file again.
-                      wrote.current++;
+                      written();
                       setSaves(wrote.current);
                     } else if (message.type === "drawn") {
                       setSaid((was) => was && { ...was, drawn: true });
@@ -1347,7 +1353,7 @@ export default function Sequence({
                         return made || refuse(made as false | null);
                       }).then(() => {
                         if (!taken) return setLoad((count) => count + 1);
-                        wrote.current++;
+                        written();
                         setSaves(wrote.current);
                       });
                     } else if (message.type === "items") {

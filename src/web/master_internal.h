@@ -53,6 +53,8 @@ extern std::atomic<int> shutdown_fd;
 void Reply(Response& response, const json& value, int status = 200);
 void Error(Response& response, const std::string& error, int status = 400);
 bool EqualSecret(std::string_view a, std::string_view b);
+// Whether an Accept-Encoding header takes gzip.
+bool AcceptsGzip(const std::string& header);
 inline constexpr char kHostDisconnected[] =
     "Host is disconnected. Choose Connect or Reconnect.";
 // `request` answered by the remote execution context `target` names, or the

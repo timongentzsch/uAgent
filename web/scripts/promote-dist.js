@@ -61,6 +61,13 @@ for (const asset of assets) {
   gzipped[asset] = createHash("sha256").update(bytes).digest("hex");
 }
 await writeFile(resolve(next, ".gzip-manifest.json"), JSON.stringify(gzipped));
+// The host sends a sheet file's `.gz` to a client that takes gzip.
+for (const name of await files(sheet))
+  if ([".js", ".css", ".wasm"].includes(extname(name)))
+    await writeFile(
+      resolve(next, `${name}.gz`),
+      gzipSync(await readFile(resolve(next, name)), { level: 9 }),
+    );
 await writeFile(resolve(next, ".build-inputs.json"), JSON.stringify(inputs));
 
 await rm(previous, { recursive: true, force: true });

@@ -420,7 +420,7 @@ const attributes = (attrs) =>
 // A sheet's whole file, for tabs that came from another kind of file.
 export const sheetText = (title, tabs) =>
   `<!doctype html>\n<meta charset="utf-8">\n<meta name="sheet" content="1">\n<title>${escaped(title)}</title>\n${tabs.map(tableText).join("\n")}\n`;
-export const tableText = ({ name, attrs, columns, rows, charts }) =>
+const writeTable = ({ name, attrs, columns, rows, charts }) =>
   [
     `<table${attributes({ "data-sheet": name, ...attrs })}>`,
     ...(columns.some((column) => Object.keys(column).length)
@@ -445,6 +445,10 @@ export const tableText = ({ name, attrs, columns, rows, charts }) =>
         `<figure${attributes(chart.attrs)}><figcaption>${escaped(chart.caption)}</figcaption></figure>`,
     ),
   ].join("\n");
+// A tab is not changed once made: its text is written once.
+const texts = new WeakMap();
+export const tableText = (tab) =>
+  texts.get(tab) ?? texts.set(tab, writeTable(tab)).get(tab);
 
 // Where each occurrence of `query` starts in `text`, without overlaps. Only
 // A-Z fold, as the host's ContainsCaseInsensitive does, so their counts of

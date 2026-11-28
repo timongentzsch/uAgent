@@ -1,3 +1,4 @@
+import gzip
 import http.client
 import json
 import stat
@@ -34,10 +35,12 @@ def test_web_preview_serves_the_folder_sandboxed(root, home, *, binary):
             assert_true(json.loads(again)["base"] == base, again)
 
             # What a sandboxed page sends: no cookie, Origin "null".
-            def page(path, origin="null", method="GET"):
+            def page(path, origin="null", method="GET", more=None):
                 connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
                 connection.request(
-                    method, base + path, headers={"Origin": origin} if origin else {}
+                    method,
+                    base + path,
+                    headers={**({"Origin": origin} if origin else {}), **(more or {})},
                 )
                 response = connection.getresponse()
                 return response.status, response.read(), dict(response.getheaders())
@@ -53,6 +56,15 @@ def test_web_preview_serves_the_folder_sandboxed(root, home, *, binary):
             assert_true("'self'" not in policy and "connect-src" not in policy, policy)
             assert_true(headers["Cross-Origin-Resource-Policy"] == "cross-origin", headers)
             assert_true(headers["Access-Control-Allow-Origin"] == "*", headers)
+            # The page, its helper inline, goes out gzipped to a client that
+            # takes it, and plain for a range.
+            status, packed, headers = page("design/hero-a.html", more={"Accept-Encoding": "gzip"})
+            assert_true(status == 200 and headers["Content-Encoding"] == "gzip", headers)
+            assert_true(gzip.decompress(packed) == html, "gzipped page differs")
+            status, part, headers = page(
+                "design/hero-a.html", more={"Accept-Encoding": "gzip", "Range": "bytes=0-9"}
+            )
+            assert_true("Content-Encoding" not in headers and part == html[:10], headers)
 
             status, css, headers = page("design/style.css")
             assert_true(status == 200 and headers["Content-Type"] == "text/css", headers)
@@ -198,8 +210,11 @@ def test_web_sheet_page_loads_its_engine_from_its_own_address(root, home, *, bin
     (dist / "share/sheet/snippets").mkdir(parents=True)
     (dist / "design-helper.js").write_text("/* uagentDesign */")
     (dist / "share/sheet/sheet.js").write_text("export const ready = 1;")
+    (dist / "share/sheet/sheet.js.gz").write_bytes(gzip.compress(b"export const ready = 1;"))
     (dist / "share/sheet/wasm_bg.wasm").write_bytes(b"\0asm")
     (dist / "share/sheet/snippets/inline0.js").write_text("export {};")
+    # A `.gz` left by another build, of other bytes.
+    (dist / "share/sheet/snippets/inline0.js.gz").write_bytes(gzip.compress(b"export {old};"))
     (dist / "share/sheet/LICENSE-MIT").write_text("MIT")
     (dist / "secret.txt").write_text("not the engine")
     (root / "outside.js").write_text("not the engine")
@@ -218,9 +233,9 @@ def test_web_sheet_page_loads_its_engine_from_its_own_address(root, home, *, bin
             _, body, _ = client.request(f"/api/sessions/{session['id']}/preview", {})
             base = json.loads(body)["base"]
 
-            def page(path):
+            def page(path, more=None):
                 connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-                connection.request("GET", base + path, headers={"Origin": "null"})
+                connection.request("GET", base + path, headers={"Origin": "null", **(more or {})})
                 response = connection.getresponse()
                 return response.status, response.read(), dict(response.getheaders())
 
@@ -241,6 +256,22 @@ def test_web_sheet_page_loads_its_engine_from_its_own_address(root, home, *, bin
             # The installed code answers, not a folder of that name; nothing
             # else of the install is reachable through it.
             assert_true(page("~sheet/sheet.js")[1] == b"export const ready = 1;", "shadowed")
+            # The build's `.gz` beside it goes to a client that takes gzip,
+            # the plain file to one that does not and for a range.
+            status, got, headers = page("~sheet/sheet.js", {"Accept-Encoding": "gzip"})
+            assert_true(status == 200 and headers["Content-Encoding"] == "gzip", headers)
+            assert_true(headers["Content-Type"] == "text/javascript", headers)
+            assert_true(gzip.decompress(got) == b"export const ready = 1;", got)
+            for more in (
+                {"Accept-Encoding": "gzip;q=0"},
+                {"Accept-Encoding": "gzip", "Range": "bytes=0-5"},
+            ):
+                status, got, headers = page("~sheet/sheet.js", more)
+                assert_true("Content-Encoding" not in headers, (more, headers))
+                assert_true(got.startswith(b"export"), (more, got))
+            assert_true(page("~sheet/sheet.js.gz")[0] == 404, "the .gz itself")
+            status, got, headers = page("~sheet/snippets/inline0.js", {"Accept-Encoding": "gzip"})
+            assert_true("Content-Encoding" not in headers and got == b"export {};", headers)
             for refused in (
                 "~sheet/LICENSE-MIT",
                 "~sheet/../secret.txt",

@@ -136,6 +136,13 @@ async function serve(page, size, { origin = "/project" } = {}) {
   return { release: () => release(), asked };
 }
 
+// The conversation, not waiting for the page's load: that waits for what
+// `serve` holds where the app asks for it first, which it may.
+const open = (page) =>
+  page.goto(new URL(`/#session=${ID}`, DEV_SERVER_URL).href, {
+    waitUntil: "commit",
+  });
+
 // Every painted frame's transcript height and distance from its end, from
 // the first frame its rows show in (not the loading outline).
 const record = () => {
@@ -173,7 +180,7 @@ for (const [label, size] of [
   }) => {
     await page.addInitScript(record);
     const { release } = await serve(page, size);
-    await page.goto(new URL(`/#session=${ID}`, DEV_SERVER_URL).href);
+    await open(page);
     await expect(page.locator(".artifact-card")).toHaveCount(2);
     release();
     await loaded(page);
@@ -192,7 +199,7 @@ for (const [label, size] of [
 
 test("a card whose file is from elsewhere keeps its box", async ({ page }) => {
   const { release } = await serve(page, {}, { origin: "/elsewhere" });
-  await page.goto(new URL(`/#session=${ID}`, DEV_SERVER_URL).href);
+  await open(page);
   const cover = page.locator(".artifact-card-cover").first();
   const before = await cover.boundingBox();
   release();
@@ -205,7 +212,7 @@ test("the cards of a conversation ask for its preview address once", async ({
   page,
 }) => {
   const { release, asked } = await serve(page, {});
-  await page.goto(new URL(`/#session=${ID}`, DEV_SERVER_URL).href);
+  await open(page);
   release();
   await expect(page.locator(".artifact-card iframe")).toHaveCount(2);
   expect(asked.filter((line) => line.endsWith("/preview"))).toEqual([
@@ -224,7 +231,7 @@ test("a reload opens a conversation left mid-way at its end", async ({
 }) => {
   const { release } = await serve(page, { width: 800, height: 600 });
   release();
-  await page.goto(new URL(`/#session=${ID}`, DEV_SERVER_URL).href);
+  await open(page);
   await scrollUp(page);
   await page.reload();
   await expect(page.locator('[data-message-id="p-end"]')).toBeVisible();
@@ -259,7 +266,7 @@ test("switching back in the app returns to where the reader was", async ({
 }) => {
   const { release } = await serve(page, { width: 800, height: 600 });
   release();
-  await page.goto(new URL(`/#session=${ID}`, DEV_SERVER_URL).href);
+  await open(page);
   await scrollUp(page);
   const left = await place(page);
   await page
@@ -279,7 +286,7 @@ test("switching back in the app returns to where the reader was", async ({
 test("a reload reads the open conversation once", async ({ page }) => {
   const { release } = await serve(page, {});
   release();
-  await page.goto(new URL(`/#session=${ID}`, DEV_SERVER_URL).href);
+  await open(page);
   await online(page);
   const reads = [];
   page.on("request", (request) => {

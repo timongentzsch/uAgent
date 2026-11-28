@@ -129,14 +129,16 @@ test("a change written to one slide draws that slide again in the legend, not th
   host,
 }) => {
   const { files, stage, saved } = await openSlide(app, session, host);
+  // A thumbnail loading again is a second frame for a moment, the one it
+  // leaves inert: the one it shows is the other.
   const thumb = (path) =>
-    files.locator(`.page-legend-item[data-path="${path}"] iframe`);
+    files.locator(`.page-legend-item[data-path="${path}"] iframe:not([inert])`);
   const next = await thumb("deck/02-next.html").getAttribute("src");
   const from = await middle(stage.locator("h1"));
   await drag(app, from, [from[0] + 60, from[1] + 30]);
   await expect.poll(saved).toMatch(/<h1 style="translate: /);
   await expect(thumb("deck/01-plan.html")).toHaveAttribute("src", /saved=1/);
-  expect(await thumb("deck/02-next.html").getAttribute("src")).toBe(next);
+  await expect(thumb("deck/02-next.html")).toHaveAttribute("src", next);
 });
 
 test("a press again on the one picked types in the text under it, which is saved; a press elsewhere ends the typing", async ({

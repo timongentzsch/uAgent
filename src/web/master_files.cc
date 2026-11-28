@@ -85,6 +85,14 @@ std::string WithHead(std::string html, const std::string& markup) {
   return html;
 }
 
+// Takes the file bytes a raw or preview request returned; false for none.
+bool FileBytes(json& result, std::string& bytes) {
+  const auto data = result.find("data");
+  if (data == result.end() || !data->is_string()) return false;
+  bytes = std::move(data->get_ref<std::string&>());
+  return true;
+}
+
 bool ReadFileMoves(const std::string& path, const json& header, json& moves) {
   if (!JsonValue(header, "has_file_moves", true)) return true;
   const auto loaded = SessionStore::Inspect(path);
@@ -98,7 +106,16 @@ json Master::WorkspaceFiles(const WorkspaceIdentity& workspace,
                             const std::string& session, json operation) {
   if (workspace.Remote()) {
     operation["op"] = "files";
-    return RemoteCall(host_.Execution(session), std::move(operation));
+    json result = RemoteCall(host_.Execution(session), std::move(operation));
+    // File bytes cross the wire as hex.
+    if (const std::string* hex = JsonStringRef(result, "data")) {
+      std::string bytes;
+      if (!HexDecode(*hex, bytes, kTransferBytes)) {
+        return {{"error", "Invalid remote file"}, {"status", 502}};
+      }
+      result["data"] = std::move(bytes);
+    }
+    return result;
   }
   const auto root = CanonicalDirectory(workspace.path);
   return root ? workspace_files::Request(*root, operation)
@@ -223,39 +240,26 @@ void Master::Files(const Request& request, Response& response) {
     Picture(request, response, workspace);
     return;
   }
-  std::string bytes, name;
-  if (workspace.Remote() || mode != "raw") {
-    json operation = {{"mode", mode}, {"path", path}};
-    if (mode == "diff" && request.has_param("scope")) {
-      operation["scope"] = request.get_param_value("scope");
-    }
-    const json result = WorkspaceFiles(workspace, id, std::move(operation));
-    if (result.contains("error")) {
-      Error(response, JsonValue(result, "error", "File unavailable"),
-            JsonValue(result, "status", workspace.Remote() ? 503 : 404));
-      return;
-    }
-    if (mode != "raw") {
-      Reply(response, result);
-      return;
-    }
-    if (!HexDecode(JsonValue(result, "data", ""), bytes, kTransferBytes)) {
-      Error(response, "Invalid remote file", 502);
-      return;
-    }
-    name = JsonValue(result, "name", "file");
-  } else {
-    // Local downloads keep their direct byte path, without RPC encoding.
-    const auto root = CanonicalDirectory(workspace.path);
-    const auto target = root ? Resolve(*root, path) : std::nullopt;
-    std::string error;
-    if (!target ||
-        !ReadRegularFile(target->string(), kTransferBytes, bytes, error)) {
-      Error(response, "not found", 404);
-      return;
-    }
-    name = target->filename().string();
+  json operation = {{"mode", mode}, {"path", path}};
+  if (mode == "diff" && request.has_param("scope")) {
+    operation["scope"] = request.get_param_value("scope");
   }
+  json result = WorkspaceFiles(workspace, id, std::move(operation));
+  if (result.contains("error")) {
+    Error(response, JsonValue(result, "error", "File unavailable"),
+          JsonValue(result, "status", workspace.Remote() ? 503 : 404));
+    return;
+  }
+  if (mode != "raw") {
+    Reply(response, result);
+    return;
+  }
+  std::string bytes;
+  if (!FileBytes(result, bytes)) {
+    Error(response, "not found", 404);
+    return;
+  }
+  const std::string name = JsonValue(result, "name", "file");
   // Only an image opens in the browser; HTML and other files download.
   std::string mime = RasterMime(bytes);
   if (mime.empty()) mime = SvgMime(bytes);
@@ -419,7 +423,7 @@ void Master::Preview(const Request& request, Response& response) {
   }
   const bool deck = request.has_param("deck");
   const bool review = deck && request.has_param("review");
-  const json result =
+  json result =
       WorkspaceFiles(workspace, session,
                      {{"mode", deck ? "deck" : "preview"},
                       {"review", review},
@@ -427,9 +431,7 @@ void Master::Preview(const Request& request, Response& response) {
                       {"width", ParamNumber(request, "w", 1920, 1, 8000)},
                       {"height", ParamNumber(request, "h", 1080, 1, 8000)}});
   std::string bytes;
-  if (result.contains("error") ||
-      (!deck &&
-       !HexDecode(JsonValue(result, "data", ""), bytes, kTransferBytes))) {
+  if (result.contains("error") || (!deck && !FileBytes(result, bytes))) {
     Error(response, JsonValue(result, "error", "not found"),
           JsonValue(result, "status", 404));
     return;

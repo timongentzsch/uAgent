@@ -206,4 +206,20 @@ json ConfigManager::DiagnosticJson(const RuntimeConfig& active) const {
           {"restart_required", deferred_}};
 }
 
+const DetailLevel& ConfiguredDetail(const RuntimeConfig::Values& overrides,
+                                    std::optional<std::string> folder) {
+  return DetailFor(ConfigManager::Capture(overrides, std::move(folder))
+                       .Read()
+                       .Get(std::string(kDetailSetting)));
+}
+
+bool ConfiguredThinking(std::optional<std::string> folder) {
+  bool shown = false;
+  ParseBool(ConfigManager::Capture({}, std::move(folder))
+                .Read()
+                .Get(std::string(kThinkingSetting)),
+            shown);
+  return shown;
+}
+
 }  // namespace uagent

@@ -27,12 +27,12 @@ inline constexpr size_t kWebSseConnections = 8;
 inline constexpr size_t kWebRequestReceipts = 256;
 inline constexpr size_t kWebEventBatchBytes = KiB(64);
 struct WebOptions {
-  int port = 8080;
+  int port = 0;
   std::string origin;
   std::string push_contact;
   // Background notifications carry the conversation's title and reason.
-  bool notification_detail = true;
-  std::string bind = "127.0.0.1";
+  bool notification_detail = false;
+  std::string bind;
   // Resolved from config like the rest, so a restart applies saved values.
   std::string browser_data;
   // Paired devices may open shells; one nobody shows ends after this long

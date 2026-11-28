@@ -273,11 +273,11 @@ bool Master::Initialize(std::string& error) {
   host_.RefreshCatalogue();
   host_.RefreshInvalidations({});
   server_.new_task_queue = [] {
-    return new httplib::ThreadPool(kIdleWorkerThreads,
-                                   kWebSseConnections + kViewerInstances +
-                                       kWebTerminalSockets +
-                                       kRequestWorkerThreads,
-                                   kWorkerQueue);
+    return new httplib::ThreadPool(
+        kIdleWorkerThreads,
+        kWebSseConnections + static_cast<size_t>(browser::kBrowserInstances) +
+            kWebTerminalSockets + kRequestWorkerThreads,
+        kWorkerQueue);
   };
   server_.set_read_timeout(kReadTimeoutSeconds);
   server_.set_write_timeout(kWriteTimeoutSeconds);
@@ -547,8 +547,8 @@ void Master::RegisterApiRoutes() {
             {"spaces", std::move(catalogue["spaces"])},
             {"pins", std::move(catalogue["pins"])},
             {"commands", CommandSchemaJson()},
-            {"detail", ConfiguredDetail()},
-            {"thinking", ConfiguredThinking()},
+            {"detail", std::string(ConfiguredDetail({}, "").name)},
+            {"thinking", ConfiguredThinking("")},
             {"capabilities", push_->Capabilities(device)},
             {"devices", std::move(devices)},
             {"scheduled", std::move(catalogue["scheduled"])},
@@ -743,11 +743,12 @@ void Master::RegisterBrowserRoutes() {
       [this](const Request& request, httplib::ws::WebSocket& socket) {
         const std::string device = WebSocketDevice(request);
         const std::string instance = InstanceId(request);
-        if (instance.size() != 1 || instance[0] < '0' || instance[0] > '4') {
+        const int index = browser::InstanceIndex(instance);
+        if (index < 0) {
           socket.close(httplib::ws::CloseStatus::PolicyViolation);
           return;
         }
-        auto& active = viewer_active_[static_cast<size_t>(instance[0] - '0')];
+        auto& active = viewer_active_[static_cast<size_t>(index)];
         if (device.empty() || active.exchange(true)) {
           socket.close(httplib::ws::CloseStatus::PolicyViolation);
           return;
@@ -858,19 +859,6 @@ const std::string* Master::ExpectedOrigin(const Request& request) const {
   }
   return nullptr;
 }
-// The configured level, by a name kDetailDepths knows.
-std::string Master::ConfiguredDetail() {
-  const auto settings = ConfigManager::Capture({}, "").Read();
-  const std::string level = settings.Get(std::string(kDetailSetting));
-  return std::string(DetailFor(level).name);
-}
-bool Master::ConfiguredThinking() {
-  bool shown = false;
-  ParseBool(
-      ConfigManager::Capture({}, "").Read().Get(std::string(kThinkingSetting)),
-      shown);
-  return shown;
-}
 // Tells every browser that what is saved is no longer what they read, and
 // the level and thinking with it: display state they all share.
 void Master::PublishSettings() {
@@ -882,8 +870,8 @@ void Master::PublishSettings() {
   }
   host_.Publish("", "",
                 {{"kind", "settings.changed"},
-                 {"level", ConfiguredDetail()},
-                 {"thinking", ConfiguredThinking()}});
+                 {"level", std::string(ConfiguredDetail({}, "").name)},
+                 {"thinking", ConfiguredThinking("")}});
 }
 
 }  // namespace master

@@ -393,8 +393,10 @@ void SessionHost::ApplyStateFrame(HostSession& session, json& frame) {
       if (session.state.contains(field)) {
         next[field] = std::move(session.state[field]);
       }
-    } else if (std::string_view(field) != "view" &&
-               JsonValue(session.state, field, json()) != next[field]) {
+    } else if (const auto held = session.state.find(field);
+               std::string_view(field) != "view" &&
+               (held == session.state.end() ? !next[field].is_null()
+                                            : *held != next[field])) {
       resent.push_back(field);
     }
   }

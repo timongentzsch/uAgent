@@ -118,7 +118,7 @@ bool Busy(const HostSession& session) {
 }  // namespace
 
 std::vector<SessionInfo> SessionHost::FamilyOf(const std::string& path) {
-  return FamilyIn(catalogue_.List(SessionScope::kAll), path);
+  return FamilyIn(ListSessions(SessionScope::kAll), path);
 }
 
 // Closes what is idle, then rewrites under the lock that keeps the catalogue

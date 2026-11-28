@@ -46,12 +46,16 @@ std::optional<Conversation> LoadConversation(const std::string& path,
 }
 
 json SearchSessions(const std::vector<SessionInfo>& sessions,
-                    const std::string& query, SessionSearchLimits limits) {
+                    const std::string& query, SessionSearchLimits limits,
+                    const std::function<bool()>& cancelled) {
   json hits = json::array();
   const std::string needle = AsciiLower(query);
   size_t scanned = 0;
   for (const SessionInfo& info : sessions) {
-    if (scanned >= limits.sessions || hits.size() >= limits.hits) break;
+    if (scanned >= limits.sessions || hits.size() >= limits.hits ||
+        (cancelled && cancelled())) {
+      break;
+    }
     ++scanned;
     if (!MayContain(info.path, needle)) continue;
     std::string error;

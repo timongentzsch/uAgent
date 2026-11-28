@@ -57,7 +57,7 @@ they are published.
 
 The web host runs cpp-httplib with a pool that idles at 4 threads and grows
 to 41: 8 event streams (`kWebSseConnections`), 5 browser viewers
-(`kViewerInstances`), 16 terminal sockets (`kWebTerminalSockets`) and 12
+(`kBrowserInstances`), 16 terminal sockets (`kWebTerminalSockets`) and 12
 request workers. Beside the pool it runs a file-watch thread (settings,
 catalogue, presence), the scheduler thread and the notification thread, and
 one reader thread per attached session runtime.

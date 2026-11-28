@@ -240,6 +240,10 @@ class SessionHost {
   std::string DeleteShared(const std::string& session_id,
                            const std::string& asset);
   SnapshotResult Snapshot(const std::string& id, const SnapshotQuery& query);
+  // The rows of the conversation saved at `path` that hold `query`, from the
+  // transcript cache; an object with the error when it cannot be read.
+  json SearchHistory(const std::string& path, const std::string& query,
+                     size_t limit);
   bool Contains(const std::string& id) const;
   bool HasWorker(const std::string& id) const;
   SessionCommandResult ExecuteCommand(json command, const std::string& device,
@@ -273,7 +277,6 @@ class SessionHost {
   std::map<std::string, std::shared_ptr<HostSession>> sessions_
       UAGENT_GUARDED_BY(mutex_);
   mutable std::mutex scan_mutex_;
-  SessionCatalogue catalogue_ UAGENT_GUARDED_BY(scan_mutex_);
   std::mutex history_mutex_;
   struct SavedHistory {
     std::string path;

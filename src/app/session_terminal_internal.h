@@ -18,6 +18,7 @@
 #include "include/app/session.h"
 #include "include/cli/cli.h"
 #include "include/core/detail.h"
+#include "include/core/effective_config.h"
 #include "include/core/json.h"
 #include "include/core/runtime_config.h"
 #include "include/ui/input_decoder.h"
@@ -26,11 +27,6 @@
 #include "include/ui/presentation.h"
 
 namespace uagent::session {
-
-// The level this terminal shows: its --detail when given, else the
-// configured one.
-const DetailLevel& ConfiguredDetail(const RuntimeConfig::Values& overrides);
-bool ConfiguredThinking();
 
 class Terminal {
  public:

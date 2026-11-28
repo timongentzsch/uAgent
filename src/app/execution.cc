@@ -310,7 +310,13 @@ class Worker {
               {"error", diff.error}};
     }
     if (operation == "files") {
-      return workspace_files::Request(CanonicalCwd(), request);
+      json result = workspace_files::Request(CanonicalCwd(), request);
+      // File bytes cross the wire as hex.
+      if (auto data = result.find("data");
+          data != result.end() && data->is_string()) {
+        *data = HexEncode(data->get_ref<const std::string&>());
+      }
+      return result;
     }
     if (operation == "folders") {
       return workspace_files::Folders(JsonValue(request, "path", "~"));

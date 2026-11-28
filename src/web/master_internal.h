@@ -72,9 +72,6 @@ TerminalOutput RelayTerminal(
     const std::function<bool(uint16_t, uint16_t)>& resize,
     const std::function<void()>& wake);
 
-// Browser instances "0" to "4", each watched by at most one viewer.
-inline constexpr size_t kViewerInstances = 5;
-
 struct Device {
   std::string id, token, name;
   int64_t expires = 0;
@@ -99,8 +96,6 @@ class Master {
   void TerminalSocket(const Request& request, httplib::ws::WebSocket& socket);
   bool RegisterAssetRoutes(std::string& error);
   const std::string* ExpectedOrigin(const Request& request) const;
-  static std::string ConfiguredDetail();
-  static bool ConfiguredThinking();
   void PublishSettings();
   std::string Pair() UAGENT_REQUIRES(mutex_);
   json PublicDevices() const UAGENT_REQUIRES(mutex_);
@@ -228,7 +223,8 @@ class Master {
   std::unique_ptr<PushSender> push_;
   std::unique_ptr<RemoteHosts> remotes_;
   browser::ServiceProcess browser_process_;
-  std::array<std::atomic<bool>, kViewerInstances> viewer_active_{};
+  // Each browser instance is watched by at most one viewer.
+  std::array<std::atomic<bool>, browser::kBrowserInstances> viewer_active_{};
   // Null while web.terminal is off.
   std::unique_ptr<Terminals> terminals_;
   // The update a person started: whether its installer still runs, and what

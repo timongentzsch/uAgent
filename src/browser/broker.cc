@@ -22,7 +22,7 @@
 namespace uagent::browser {
 namespace {
 using Clock = std::chrono::steady_clock;
-constexpr int kMaxResearch = 4;
+constexpr int kMaxResearch = kBrowserInstances - 1;
 constexpr size_t kMaxWaiting = 64;
 constexpr auto kWaitHeartbeat = std::chrono::seconds(15);
 constexpr auto kOwnerQuiet = std::chrono::minutes(3);
@@ -109,11 +109,7 @@ struct Broker::State {
     return -1;
   }
   int Instance(const json& command) const {
-    const std::string id = JsonValue(command, "instance_id", "0");
-    if (id.size() != 1 || id[0] < '0' || id[0] > '0' + kMaxResearch) {
-      return -1;
-    }
-    return id[0] - '0';
+    return InstanceIndex(JsonValue(command, "instance_id", "0"));
   }
   json Summary(int index) const UAGENT_REQUIRES(mutex) {
     const Slot& slot = *slots[static_cast<size_t>(index)];

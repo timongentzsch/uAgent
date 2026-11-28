@@ -8,6 +8,7 @@
 
 #include "include/agent/transcript.h"
 #include "include/core/detail.h"
+#include "include/core/effective_config.h"
 #include "include/core/events.h"
 #include "include/core/strings.h"
 #include "include/core/style.h"

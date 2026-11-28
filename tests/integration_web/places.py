@@ -365,7 +365,12 @@ def test_web_interrupt_stops_a_command_that_ignores_being_asked(root, home, *, b
             session = client.create(project)
             client.command("permissions", session, mode="yolo")
             client.command("submit", session, text="go")
-            wait_until(started.exists, "the command never started", timeout=10)
+            # The shell creates the file before it writes its pid.
+            wait_until(
+                lambda: started.exists() and started.read_text().strip(),
+                "the command never started",
+                timeout=10,
+            )
             shell = int(started.read_text())
             asked = time.monotonic()
             client.command("interrupt", client.snapshot(session)["metadata"])

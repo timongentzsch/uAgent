@@ -1,7 +1,5 @@
 // Copyright 2026 Timon Gentzsch
 
-#define CPPHTTPLIB_NO_EXCEPTIONS
-#define CPPHTTPLIB_NO_DEFAULT_USER_AGENT
 #include "include/web/browser_viewer.h"
 
 #include <httplib.h>

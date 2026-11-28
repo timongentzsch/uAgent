@@ -4,9 +4,6 @@
 #define UAGENT_SRC_WEB_MASTER_INTERNAL_H_
 // The web host's Master class, defined across the master*.cc files.
 
-#define CPPHTTPLIB_NO_EXCEPTIONS
-#define CPPHTTPLIB_NO_DEFAULT_USER_AGENT
-
 #include <httplib.h>
 
 #include <algorithm>

@@ -1,5 +1,5 @@
 // Run the recordings and encode the terminal-and-phone film.
-// Needs ffmpeg and a built host: UAGENT_TEST_BINARY, or build/debug/uagent.
+// Needs ffmpeg and a built host: UAGENT_TEST_BINARY, or build/dev/uagent.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";

@@ -526,7 +526,7 @@ export const test = base.extend({
       "--binary",
       // CI names the binary it built; otherwise the debug one, which links
       // fast.
-      process.env.UAGENT_TEST_BINARY || "../build/debug/uagent",
+      process.env.UAGENT_TEST_BINARY || "../build/dev/uagent",
       "--port",
       "0",
       "--fixture",

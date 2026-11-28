@@ -1932,8 +1932,13 @@ def test_a_start_reuses_the_days_catalogue_instead_of_waiting_for_it(root, home,
     delay = 4
     catalog = catalog_of(40000)
 
+    fetched = []
+
     def slow_catalog(_):
-        time.sleep(delay)
+        # Only the cold start needs a provider slower than the prompt.
+        if not fetched:
+            time.sleep(delay)
+        fetched.append(True)
         return catalog
 
     with Server([event({"content": "catalog-ok"})] * 3, get_response=slow_catalog) as server:

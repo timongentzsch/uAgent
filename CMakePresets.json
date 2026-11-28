@@ -17,6 +17,7 @@
     },
     {
       "name": "debug",
+      "hidden": true,
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug"
@@ -80,16 +81,8 @@
   ],
   "buildPresets": [
     {
-      "name": "debug",
-      "configurePreset": "debug"
-    },
-    {
       "name": "dev",
       "configurePreset": "dev"
-    },
-    {
-      "name": "release",
-      "configurePreset": "release"
     },
     {
       "name": "sanitize",
@@ -124,18 +117,8 @@
       }
     },
     {
-      "name": "debug",
-      "configurePreset": "debug",
-      "inherits": "base"
-    },
-    {
       "name": "dev",
       "configurePreset": "dev",
-      "inherits": "base"
-    },
-    {
-      "name": "release",
-      "configurePreset": "release",
       "inherits": "base"
     },
     {

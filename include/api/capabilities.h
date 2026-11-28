@@ -5,7 +5,6 @@
 // Route behavior is declared here, not inferred from provider or model names.
 
 #include <cstdint>
-#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -65,12 +64,6 @@ struct FeatureSet {
   }
   bool operator==(const FeatureSet&) const = default;
 };
-
-constexpr FeatureSet FeaturesOf(std::initializer_list<Feature> features) {
-  FeatureSet set;
-  for (Feature feature : features) set.Add(feature);
-  return set;
-}
 
 // The names of a set, in declaration order.
 json FeatureNames(const FeatureSet& features);

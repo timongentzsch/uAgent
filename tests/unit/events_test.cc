@@ -158,9 +158,7 @@ TEST_CASE(TestObservabilityEvents) {
   uint64_t subscription = observable.Subscribe(
       [&](const AppEvent& event) { received.push_back(event); });
   CHECK(subscription != 0);
-  Event delta{EventId::kAnswerDelta};
-  delta.text = "streamed";
-  observable.Emit(std::move(delta));
+  observable.Emit(Event{EventId::kAnswerDelta, {{"text", "streamed"}}});
   observable.Emit(Event{EventId::kApprovalRequested,
                         {{"id", "approval-1"}, {"tool", "edit_file"}}});
   CHECK(received.size() == 2);
@@ -181,6 +179,7 @@ TEST_CASE(TestObservabilityEvents) {
   CHECK(received[2].type == "response.started");
   CHECK(received[2].data["response_id"] == "r-2-4-1");
   CHECK(received[2].data["turn"] == 2);
+  CHECK(received[2].data["text"] == "waiting");
   CHECK(received[3].type == "response.finished");
   CHECK(received[3].data["response_id"] == "r-2-4-1");
   CHECK(received[3].data["turn"] == 2);
@@ -347,8 +346,7 @@ TEST_CASE(TestObservabilityEvents) {
   for (int64_t sequence = 1; sequence <= 600; ++sequence) {
     journal.Append(turn(sequence), PolicyFor(EventId::kTurnCompleted));
   }
-  Event transient{EventId::kReasoningDelta};
-  transient.text = "private reasoning";
+  Event transient{EventId::kReasoningDelta, {{"text", "private reasoning"}}};
   journal.Append(transient, PolicyFor(transient.id));
   std::string path = (workspace.root / "events.jsonl").string();
   std::string error;

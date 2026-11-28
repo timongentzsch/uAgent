@@ -69,9 +69,7 @@ struct StreamCtx {
     json data = event_context;
     data["text"] = value;
     data["offset"] = res->content.size() - value.size();
-    Event event{EventId::kAnswerDelta, std::move(data)};
-    event.text = value;
-    Emit(std::move(event));
+    Emit(Event{EventId::kAnswerDelta, std::move(data)});
   }
 
   void OutputReasoning(const ReasoningDelta& fragment) {
@@ -128,9 +126,7 @@ struct StreamCtx {
                       : addition;
     data["reasoning_reset"] = erase > 0 || complete_line;
     data["complete"] = fragment.complete;
-    Event event{EventId::kReasoningDelta, std::move(data)};
-    event.text = patch;
-    Emit(std::move(event));
+    Emit(Event{EventId::kReasoningDelta, std::move(data)});
   }
 
   void EmitContent(const std::string& c) {

@@ -94,7 +94,6 @@ struct Event {
   EventId id;
   json data = nullptr;
   std::optional<PresentationRecord> presentation;
-  std::string_view text;
 };
 
 struct EventPolicy {

@@ -791,7 +791,22 @@ std::string PreparedImage(const Attachment& attachment, std::string& mime,
   CachePayload(key, mime, encoded);
   return encoded;
 }
+// A part the model cannot be sent as it is.
+bool HiddenPart(const std::string& type,
+                const ProviderCapabilities& capabilities,
+                bool vision_fallback) {
+  return (type == "file" && !capabilities.file_input) ||
+         (type == "image_url" && !capabilities.image_input && !vision_fallback);
+}
 }  // namespace
+
+bool AttachmentNeedsPreparation(const json& part,
+                                const ProviderCapabilities& capabilities,
+                                bool vision_fallback) {
+  const std::string type = JsonValue(part, "type", "");
+  return type == "attachment" ||
+         HiddenPart(type, capabilities, vision_fallback);
+}
 
 bool PrepareAttachments(json& messages,
                         const ProviderCapabilities& capabilities,
@@ -801,12 +816,6 @@ bool PrepareAttachments(json& messages,
   const uintmax_t limit = MiB(static_cast<size_t>(AttachmentLimitMb()));
   uintmax_t remaining = limit;
   if (deliveries) *deliveries = json::array();
-  // A part the model cannot be sent as it is.
-  auto hidden = [&](const std::string& type) {
-    return (type == "file" && !capabilities.file_input) ||
-           (type == "image_url" && !capabilities.image_input &&
-            !vision_fallback);
-  };
   // Fingerprints of parts already prepared in this request: an unchanged file
   // seen again references the first copy instead of duplicating its payload.
   std::map<std::string, std::string> delivered;
@@ -818,8 +827,8 @@ bool PrepareAttachments(json& messages,
     // A message with nothing to prepare keeps its parts where they are.
     if (std::none_of(message["content"].begin(), message["content"].end(),
                      [&](const json& part) {
-                       const std::string type = JsonValue(part, "type", "");
-                       return type == "attachment" || hidden(type);
+                       return AttachmentNeedsPreparation(part, capabilities,
+                                                         vision_fallback);
                      })) {
       continue;
     }
@@ -827,7 +836,7 @@ bool PrepareAttachments(json& messages,
     for (const json& part : message["content"]) {
       const std::string type = JsonValue(part, "type", "");
       if (type != "attachment") {
-        if (hidden(type)) {
+        if (HiddenPart(type, capabilities, vision_fallback)) {
           prepared.push_back({{"type", "text"},
                               {"text",
                                "[attachment not visible to this model; use the "

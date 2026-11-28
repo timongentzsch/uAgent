@@ -41,6 +41,12 @@ std::string AttachmentDeliveryRows(const json& deliveries) {
 
 namespace {
 
+// A delta's new text; a reset reasoning delta carries it apart from the whole.
+std::string DeltaText(const json& data) {
+  return JsonValue(data, data.contains("append_text") ? "append_text" : "text",
+                   "");
+}
+
 void PrintCitationSources(const json& annotations) {
   std::vector<CitationEntry> sources = CitationEntries(annotations);
   if (sources.empty()) return;
@@ -211,11 +217,11 @@ void TerminalPresenter::Consume(const Event& event) noexcept {
       if (state_ && JsonValue(event.data, "corrected", false)) {
         state_->Reasoning("\n[Updated provider reasoning]\n");
       }
-      if (state_) state_->Reasoning(event.text);
+      if (state_) state_->Reasoning(DeltaText(event.data));
       break;
     case EventId::kAnswerDelta:
       if (spinner_) spinner_->Stop();
-      if (state_) state_->Text(event.text);
+      if (state_) state_->Text(DeltaText(event.data));
       break;
     case EventId::kTurnStatus: {
       const std::string phase = JsonValue(event.data, "phase", "idle");
@@ -258,10 +264,6 @@ void TerminalPresenter::Consume(const AppEvent& received) noexcept {
     auto id = static_cast<EventId>(index);
     if (received.type != PolicyFor(id).app_type) continue;
     Event event{id, received.data};
-    std::string text = JsonValue(
-        received.data,
-        received.data.contains("append_text") ? "append_text" : "text", "");
-    event.text = text;
     if (const json* value = JsonObject(received.data, "presentation")) {
       event.presentation = PresentationFromJson(*value);
     }

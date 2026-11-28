@@ -1018,4 +1018,16 @@ TEST_CASE(TestWireSideRequestKnobs) {
   CHECK(!api.BuildRequestBody(messages, json::array()).contains("max_tokens"));
 }
 
+// A request over the cap is refused before anything is sent.
+TEST_CASE(TestWireOversizedRequestIsRefused) {
+  Api api{RuntimeConfig{}};
+  api.model = "m";
+  UseEndpoint(api, "http://127.0.0.1:1/v1");
+  const json messages = json::array(
+      {{{"role", "user"}, {"content", std::string(kRequestBytes, 'x')}}});
+  const ChatResult result = api.Chat(messages, json::array());
+  CHECK(result.error.find("exceeds") != std::string::npos);
+  CHECK(result.http_status == 0);
+}
+
 }  // namespace uagent

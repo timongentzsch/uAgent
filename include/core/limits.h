@@ -24,7 +24,7 @@ inline constexpr size_t kCatalogueHeaderBytes = 4096;
 inline constexpr size_t kChangePreviewChars = KiB(16);
 // Cap of the encoded attachments kept for the model calls of a turn.
 inline constexpr size_t kAttachmentCacheBytes = MiB(16);
-// Entries held in a session or asset catalogue scan.
+// Entries a session or asset catalogue lists; sessions keep the newest.
 inline constexpr size_t kMaxCatalogueEntries = 4096;
 // Pinned conversations and folders, and the bytes the list may take on disk.
 inline constexpr size_t kMaxPins = 64;

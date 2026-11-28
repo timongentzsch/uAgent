@@ -11,7 +11,7 @@ Limits fixed in the binary. A limit a person can change is a [setting](settings.
 | `kCatalogueHeaderBytes` | `4096` |  |
 | `kChangePreviewChars` | `16 KiB` | The opening of a diff that a tool result carries; the rest is an artifact. |
 | `kAttachmentCacheBytes` | `16 MiB` | Cap of the encoded attachments kept for the model calls of a turn. |
-| `kMaxCatalogueEntries` | `4096` | Entries held in a session or asset catalogue scan. |
+| `kMaxCatalogueEntries` | `4096` | Entries a session or asset catalogue lists; sessions keep the newest. |
 | `kMaxPins` | `64` | Pinned conversations and folders, and the bytes the list may take on disk. |
 | `kPinsFileBytes` | `64 KiB` |  |
 | `kMaxSkillFiles` | `128` |  |

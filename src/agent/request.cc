@@ -48,17 +48,22 @@ bool HoldsImage(const json& messages) {
 
 std::string Agent::PrepareRequestMessages(const json& source, json& projected,
                                           bool analyze, json* deliveries) {
-  if (std::none_of(source.begin(), source.end(), [](const json& message) {
-        return JsonArray(message, "content") != nullptr;
+  const bool vision = !EffectiveImageModel().empty();
+  const bool fallback = !api_.capabilities.image_input && vision;
+  // Copied only when a part is rewritten: the history can be large.
+  if (std::ranges::none_of(source, [&](const json& message) {
+        const json* parts = JsonArray(message, "content");
+        return parts && std::ranges::any_of(*parts, [&](const json& part) {
+                 return AttachmentNeedsPreparation(part, api_.capabilities,
+                                                   vision) ||
+                        (fallback && IsImagePart(part));
+               });
       })) {
     return {};
   }
   projected = source;
   std::string error;
-  const bool fallback =
-      !api_.capabilities.image_input && !EffectiveImageModel().empty();
-  PrepareAttachments(projected, api_.capabilities,
-                     !EffectiveImageModel().empty(), ActiveRoute(), error,
+  PrepareAttachments(projected, api_.capabilities, vision, ActiveRoute(), error,
                      deliveries);
   if (fallback) {
     error += ApplyImageAnalysisFallback(projected, analyze, deliveries);
@@ -72,9 +77,10 @@ json Agent::ModelRequest() {
   json projected;
   PrepareRequestMessages(conversation_.Messages(), projected, false);
   if (std::string context = RequestContext(); !context.empty()) {
-    projected = WithRequestContext(
-        projected.is_null() ? conversation_.Messages() : projected,
-        std::move(context));
+    projected =
+        WithRequestContext(projected.is_null() ? json(conversation_.Messages())
+                                               : std::move(projected),
+                           std::move(context));
   }
   json selected = json::array();
   for (size_t i = 0; i < tools_.size() && i < schemas_.size(); ++i) {
@@ -131,7 +137,6 @@ void Agent::AnnounceDeliveries(const json& deliveries) {
 void Agent::DebugModelRequest(int64_t request, int64_t step,
                               const char* purpose, const json& schemas,
                               size_t schema_bytes, const json& messages,
-                              size_t message_bytes,
                               const json* request_messages, bool projected) {
   // A full snapshot after any shrink plus per-step deltas reconstructs every
   // request without re-dumping the whole history on every step.
@@ -152,12 +157,12 @@ void Agent::DebugModelRequest(int64_t request, int64_t step,
   }
   if (request_messages || projected) {
     record["messages"] = messages;
-    record["message_bytes"] = message_bytes;
+    record["message_bytes"] = JsonEstimatedBytes(messages);
     record["projected_context"] = true;
   } else if (step <= 0 || logged_msgs_ == 0 ||
              logged_msgs_ > conversation_.Size()) {
     record["messages"] = conversation_.Messages();
-    record["message_bytes"] = message_bytes;
+    record["message_bytes"] = JsonEstimatedBytes(messages);
   } else {
     json added = json::array();
     for (size_t i = logged_msgs_; i < conversation_.Size(); ++i) {
@@ -242,7 +247,8 @@ ChatResult Agent::Chat(const char* purpose, int64_t step, const json& schemas,
   json deliveries;
   const std::string preparation_error =
       PrepareRequestMessages(source, projected, true, &deliveries);
-  if (!projected.is_null()) {
+  const bool projected_context = !projected.is_null();
+  if (projected_context) {
     if (!request_messages && !deliveries.empty()) {
       AnnounceDeliveries(deliveries);
     }
@@ -251,13 +257,15 @@ ChatResult Agent::Chat(const char* purpose, int64_t step, const json& schemas,
       Emit(NoticeEvent(PresentationStatus::kWarned, preparation_error));
     }
   }
-  const json* chosen = projected.is_null() ? &source : &projected;
+  const json* chosen = projected_context ? &projected : &source;
   // The to-do list changes between requests, so it rides on the request's
   // tail: rewriting stored history would spoil the cached prefix.
   json tailed;
   if (std::string context = request_messages ? "" : RequestContext();
       !context.empty()) {
-    tailed = WithRequestContext(*chosen, std::move(context));
+    tailed = WithRequestContext(
+        projected_context ? std::move(projected) : json(source),
+        std::move(context));
     chosen = &tailed;
   }
   const json& messages = *chosen;
@@ -272,13 +280,11 @@ ChatResult Agent::Chat(const char* purpose, int64_t step, const json& schemas,
   const size_t schema_bytes = &schemas == &available_schemas_.Schemas()
                                   ? available_schemas_.Bytes()
                                   : JsonEstimatedBytes(schemas);
-  const size_t message_bytes = JsonEstimatedBytes(messages);
-  const size_t estimated_bytes = SaturatingAdd(message_bytes, schema_bytes);
   const size_t context_bytes =
       SaturatingAdd(ContextBytes(messages), schema_bytes);
   if (Debug().Enabled()) {
     DebugModelRequest(request, step, purpose, schemas, schema_bytes, messages,
-                      message_bytes, request_messages, !projected.is_null());
+                      request_messages, projected_context);
   }
   int64_t turn_budget = 0;
   if (active_deadline_ != std::chrono::steady_clock::time_point::max()) {
@@ -349,8 +355,7 @@ ChatResult Agent::Chat(const char* purpose, int64_t step, const json& schemas,
     last_progress = now;
   };
   api_.observe_progress(json::object(), 0);
-  ChatResult result =
-      api_.Chat(messages, schemas, turn_budget, session_id_, estimated_bytes);
+  ChatResult result = api_.Chat(messages, schemas, turn_budget, session_id_);
   api_.observe_progress = {};
   if (progress_pending) {
     emit_progress(pending_progress, pending_response_bytes);
@@ -403,7 +408,7 @@ ChatResult Agent::Chat(const char* purpose, int64_t step, const json& schemas,
               {"duration_ms", result.duration_ms},
               {"ttft_ms", result.first_token_ms},
               {"messages", messages.size()},
-              {"request_bytes", estimated_bytes},
+              {"request_bytes", result.request_bytes},
               {"context_tokens", ContextTokens(context_bytes)},
               {"context_parts", JsonValue(parts, "parts", json::object())},
               {"usage", UsageJson(usage)}}});

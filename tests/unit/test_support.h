@@ -13,6 +13,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iostream>
 #include <map>
 #include <mutex>
@@ -22,6 +23,7 @@
 #include <vector>
 
 #include "include/agent/session_store.h"
+#include "include/api/capabilities.h"
 #include "include/api/client.h"
 #include "include/core/fs.h"
 #include "include/core/settings_store.h"
@@ -29,6 +31,12 @@
 #include "include/tools/tool.h"
 
 namespace uagent {
+
+inline FeatureSet FeaturesOf(std::initializer_list<Feature> features) {
+  FeatureSet set;
+  for (Feature feature : features) set.Add(feature);
+  return set;
+}
 
 // Points `api` at `url` as the address declares that endpoint, and starts its
 // capabilities afresh.

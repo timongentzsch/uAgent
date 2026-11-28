@@ -12,6 +12,7 @@ import type { SnapshotStore } from "./snapshot-store.ts";
 import {
   applySessionEvent,
   isIncoming,
+  keepNodes,
   keepOlderPages,
   keptSession,
   raiseIncoming,
@@ -173,7 +174,7 @@ export function applyEvent(event: HostEvent, host: EventHost) {
         state: stateFrame(current?.state, event.state, phase),
         pending: pendingDecision,
       };
-      live.current[id] = keepOlderPages(current, projected);
+      live.current[id] = keepNodes(current, keepOlderPages(current, projected));
       // Decisions and canonical phase changes flush without text batching.
       if (id === selection.current || snapshots.watches(id))
         snapshots.set((prior) => ({ ...prior, [id]: live.current[id] }));

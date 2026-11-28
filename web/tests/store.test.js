@@ -456,6 +456,38 @@ test("a state frame that restates its session keeps the session's object", async
   assert.equal(host.state.catalogue.sessions[0].turn_status, "Reading");
 });
 
+test("a checkpoint that restates the transcript keeps its rows' objects", async () => {
+  const metadata = { id: "s", generation: "g" };
+  const said = { id: "a", kind: "user", text: "hi", sequence: 1 };
+  const { host, apply } = await eventHost({
+    epoch: "e",
+    cursor: 1,
+    metadata,
+    state: { phase: "idle", view: { nodes: [said] } },
+  });
+  apply({
+    kind: "state",
+    epoch: "e",
+    sequence: 2,
+    session_id: "s",
+    generation: "g",
+    phase: "idle",
+    state: {
+      phase: "idle",
+      view: {
+        nodes: [
+          { ...said },
+          { id: "b", kind: "assistant", text: "hello", sequence: 2 },
+        ],
+      },
+    },
+    metadata,
+  });
+  const [kept, added] = host.live.current.s.state.view.nodes;
+  assert.equal(kept, said);
+  assert.equal(added.text, "hello");
+});
+
 test("a moved conversation keeps its id and is read again", async () => {
   const metadata = { id: "s", generation: "g" };
   const { host, apply } = await eventHost({

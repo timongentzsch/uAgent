@@ -28,9 +28,12 @@ export function useAgents(
   nodes: Node[],
 ): Agents {
   const held = useRef<AgentReports>({});
-  const reports = agentReports(nodes);
-  if (JSON.stringify(reports) !== JSON.stringify(held.current))
-    held.current = reports;
+  held.current = useMemo(() => {
+    const reports = agentReports(nodes);
+    return JSON.stringify(reports) === JSON.stringify(held.current)
+      ? held.current
+      : reports;
+  }, [nodes]);
   return useMemo(
     () => ({
       sessions: new Map(list.map((child) => [child.id, child])),

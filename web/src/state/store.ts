@@ -137,13 +137,17 @@ export function keepNodes(
   read: Snapshot,
 ): Snapshot {
   const view = read.state?.view;
+  if (view === held?.state?.view) return read;
   const prior = new Map(
     held?.state?.view?.nodes.map((node) => [node.id, node]),
   );
   if (!view || !prior.size) return read;
   const nodes = view.nodes.map((node) => {
     const kept = prior.get(node.id);
-    return kept && JSON.stringify(kept) === JSON.stringify(node) ? kept : node;
+    return kept &&
+      (kept === node || JSON.stringify(kept) === JSON.stringify(node))
+      ? kept
+      : node;
   });
   return { ...read, state: { ...read.state, view: { ...view, nodes } } };
 }
